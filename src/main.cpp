@@ -117,6 +117,8 @@ static void LoadConfig()
     // [Debug] first, so the log is open for everything below
     g_cfg.log = IniBool("Debug", "Log", false);
     g_cfg.uiLog = g_cfg.log && IniBool("Debug", "UiLog", false);
+    // off by default: rebuilding Scaleform's font cache while the game runs crashed it later (diag.cpp)
+    g_cfg.hudFontCache = IniBool("Debug", "HudFontCache", false);
     g_cfg.dumpTextures = IniBool("Debug", "DumpTextures", false);
     g_cfg.testFeed = IniBool("Debug", "TestFeed", false);
     if (g_cfg.log) {
@@ -201,6 +203,8 @@ static void LoadConfig()
     if (g_cfg.qualityCap < 0 || g_cfg.qualityCap > 3) g_cfg.qualityCap = 3;
     g_cfg.textureDetail = IniInt("Graphics", "TextureDetail", 0);
     if (g_cfg.textureDetail < 0 || g_cfg.textureDetail > 3) g_cfg.textureDetail = 0;
+    g_cfg.decalDetail = IniInt("Graphics", "DecalDetail", 1);
+    if (g_cfg.decalDetail < 0 || g_cfg.decalDetail > 2) g_cfg.decalDetail = 1;
     g_cfg.glassFix = IniBool("Graphics", "GlassFix", true);
     g_cfg.textureLoadFix = IniBool("Graphics", "TextureLoadFix", true);
     g_cfg.opponentEngines = IniBool("Audio", "OpponentEngines", true);
@@ -219,6 +223,7 @@ static void LoadConfig()
     }
     g_cfg.popInFix = IniBool("World", "PopInFix", true);
     g_cfg.shadowDistance = IniFloat("World", "ShadowDistance", 2.0f, 1.0f, 3.0f);
+    g_cfg.splitScreenDetail = IniBool("World", "SplitScreenDetail", false);
     g_cfg.carDetail = IniInt("World", "CarDetail", 1);
     if (g_cfg.carDetail < 0 || g_cfg.carDetail > 2) g_cfg.carDetail = 1;
     g_cfg.shadows = IniBool("World", "Shadows", true);
@@ -428,7 +433,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
         FixReverbPresets();        // fmod_event.dll is mapped already (an import of the exe)
         FixGameDspEffects();       // .rdata, read when the game builds its audio groups and voices
         if ((g_cfg.log || g_cfg.anisotropy > 1 || g_cfg.frameRate == 60 || g_cfg.hdr || g_cfg.ultrawideFix == 2 ||
-             g_cfg.dumpTextures || g_cfg.cutsceneSkip || g_cfg.smaa || g_cfg.textureDetail > 0 || g_cfg.qualityCap < 3 ||
+             g_cfg.dumpTextures || g_cfg.cutsceneSkip || g_cfg.smaa || g_cfg.textureDetail > 0 || g_cfg.decalDetail > 0 || g_cfg.qualityCap < 3 ||
              g_cfg.shadowResolution > 1 || (g_cfg.hudResolution >= 0 && (g_cfg.patchMask & PATCH_HUD)) ||
              g_cfg.glassFix || PickupsWanted()) &&
             (g_cfg.patchMask & PATCH_D3D))

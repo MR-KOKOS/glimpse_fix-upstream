@@ -242,10 +242,18 @@ static float s_lodWritten[sizeof(kLodDistances) / sizeof(kLodDistances[0])];
 
 // Levels load their own LOD distances, so every value that no longer holds what we wrote is
 // taken as the new base and scaled again. Called once per input frame.
+// the split screen entries, which SplitScreenDetail sets to the single player values instead (below)
+static bool SplitLodEntry(const float* v)
+{
+    return v == (float*)G(0x00D38AB8) || v == (float*)G(0x00D38AC0) || v == (float*)G(0x00D38AD0) ||
+           v == (float*)G(0x00D3742C);
+}
+
 static void ScaleLodDistances()
 {
     if (g_cfg.lodDistanceScale == 1.0f) return;
     for (size_t i = 0; i < sizeof(kLodDistances) / sizeof(kLodDistances[0]); i++) {
+        if (g_cfg.splitScreenDetail && SplitLodEntry(kLodDistances[i].var)) continue;
         float v = *kLodDistances[i].var;
         if (v == s_lodWritten[i] || v <= 0 || v > 100000.0f) continue;
         s_lodWritten[i] = v * g_cfg.lodDistanceScale;
@@ -259,6 +267,76 @@ static void ScaleLodDistances()
         if (kLodDistances[i].var == (float*)G(0x00D389F0) || kLodDistances[i].var == (float*)G(0x00D5FDDC) ||
             kLodDistances[i].var == (float*)G(0x00D9AFD4))
             Log("stream distance %08X: %.0f -> %.0f", (DWORD)kLodDistances[i].var, v, s_lodWritten[i]);
+    }
+}
+
+// ---------------------------------------------------------------- split screen detail (SplitScreenDetail)
+//
+// Split screen runs on values of its own, read off the running game (Downtown at High, with the fix's distance
+// scaling): environment LODs 120 / 240 / 400 m (single player 300 / 600 / 1500), particle LODs from 200 m with
+// rates 0.25 (single player 300 m, 0.5 / 0.75), the track's lights only up to 75 m (the light rig's 340 m), and the
+// sun shadow: one cascade (0x88A3E0 takes 0x8988B0 in split screen) reaching 60 m and fading out over those same
+// 60 m (light rig +0x144 / +0x148, the program's defaults: the levels' rigs set only the single player shadow), so
+// it is already weaker next to the car. SplitScreenDetail copies the single player values into the split screen
+// tweakables and gives the shadow kSplitShadowRange m, faded out over the last kSplitShadowFade m (still one
+// cascade on one 1024 map: a longer reach makes its edges coarser). The tweakables are read only in split screen;
+// all are data, written again whenever a level loads new values. Steam build only.
+static const float kSplitShadowRange = 150.0f, kSplitShadowFade = 40.0f;
+
+static bool Plausible(float v, float lo, float hi) { return v >= lo && v <= hi; }
+
+static void ApplySplitScreenDetail()
+{
+    if (!g_cfg.splitScreenDetail || CurrentBuild() != BUILD_STEAM || !(g_cfg.patchMask & PATCH_SPLITDETAIL)) return;
+    // Only while a split screen race runs: then the light rig behind **0xD6F860 is the one the shadow code reads every
+    // frame (0x88A3E0). In the menus and while levels load that pointer can lead to a rig that is already gone, and
+    // a write there would land in memory the game uses for something else.
+    if (!SplitScreenRace()) return;
+    static const struct { DWORD split, single; } kCopies[] = {
+        { 0x00D38AC8, 0x00D38AA0 },  // EnvironmentSS/LODs/Split Screen/c; Low LOD Draw Dist <- c; Low (first: mid < low)
+        { 0x00D38AB8, 0x00D38A90 },  // a; High LOD Draw Dist
+        { 0x00D38AC0, 0x00D38A98 },  // b; Mid LOD Draw Dist
+        { 0x00D38AD0, 0x00D38AA8 },  // d; High LOD Fade Range <- e; High LOD Fade Range
+        { 0x00D3741C, 0x00D373CC },  // Particles/Split Screen/d; Min LOD Rate
+        { 0x00D37424, 0x00D373D4 },  // e; Min LOD No Cull Rate
+        { 0x00D3742C, 0x00D373DC },  // f; Min LOD Distance
+    };
+    static bool logged;
+    for (const auto& c : kCopies) {
+        const float v = *(const float*)c.single;
+        if (Plausible(v, 0.01f, 100000.0f) && *(float*)c.split != v) *(float*)c.split = v;
+    }
+    // the light rig in use (the one 0x88A3E0 passes on: **0xD6F860): its lights' ranges for split screen's lights
+    // (SplitScreen/Lights a-d at 0xD4777C ... 0xD47794), and the split screen shadow in the rig itself. Only a rig
+    // whose values look like one (the game's own ranges for these tweakables) is used.
+    __try {
+        BYTE* holder = *(BYTE**)0x00D6F860;
+        BYTE* rig = holder ? *(BYTE**)holder : NULL;
+        if (!rig || IsBadReadPtr(rig + 0x104, 4) || IsBadWritePtr(rig + 0x144, 8) || IsBadReadPtr(rig + 0x6EC, 16)) return;
+        float* const tempRange = (float*)0x00D4777C;  // SplitScreen/Lights/a; Temp Range
+        const float placed = *(const float*)(rig + 0x6EC), placedFade = *(const float*)(rig + 0x6F0);
+        const float gen = *(const float*)(rig + 0x6F4), genFade = *(const float*)(rig + 0x6F8);
+        const float single = *(const float*)(rig + 0x104);
+        float* const shadow = (float*)(rig + 0x144);
+        if (!Plausible(placed, 100, 1000) || !Plausible(gen, 100, 1000) || !Plausible(placedFade, 10, 100) ||
+            !Plausible(genFade, 10, 100) || !Plausible(single, 10, 1000) || !Plausible(shadow[0], 10, 1000) ||
+            !Plausible(shadow[1], 1, 200))
+            return;
+        tempRange[0] = gen;         // a; Temp Range <- DynamicLights/InGameGenRange
+        tempRange[2] = genFade;     // b; Temp Fade Range <- InGameGenFadeOutRange
+        tempRange[4] = placed;      // c; Placed Range <- PlacedRange
+        tempRange[6] = placedFade;  // d; Placed Fade Range <- PlacedFadeOutRange
+        const float range = kSplitShadowRange < single ? kSplitShadowRange : single;
+        if (shadow[0] != range || shadow[1] != kSplitShadowFade) {
+            if (g_cfg.log && !logged)
+                Log("split screen detail: shadow %.0f m (fade %.0f) -> %.0f m (fade %.0f), lights %.0f / %.0f m, LODs %.0f / "
+                    "%.0f / %.0f m, particle LODs from %.0f m", shadow[0], shadow[1], range, kSplitShadowFade, gen, placed,
+                    *(const float*)0x00D38A90, *(const float*)0x00D38A98, *(const float*)0x00D38AA0, *(const float*)0x00D373DC);
+            logged = true;
+            shadow[0] = range;
+            shadow[1] = kSplitShadowFade;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
 
@@ -1195,13 +1273,60 @@ void ApplyQualityCap()
     }
 }
 
+// Log=1: the cars the profile has chosen, once per race (a new race setup), so a log says which car was driven.
+// The profile's car list (profile [0xD64E20] +0x2C4) holds one car per slot: 0 single player, 1 online, 2 split
+// screen (as the car select picks the slot, 0x4733F0); 0x41A5D0 reads one (a pure lookup, ret 4, the same call
+// dlccars.cpp makes). The index is a record of the vehicle database ([0xD64E4C]: +4 count, +8 records of 0x1BC
+// bytes, +0 ID, +0x28 model); records 62..81 are the Placeholder slots the DLC car pack fills. Steam build only.
+static void LogRaceCars()
+{
+    if (!g_cfg.log || CurrentBuild() != BUILD_STEAM) return;
+    static const BYTE* lastSetup;
+    __try {
+        const BYTE* res = *(const BYTE* const*)0x00D66B28;
+        const BYTE* setup = res ? *(const BYTE* const*)(res + 0x14) : NULL;
+        if (!setup || setup == lastSetup || !RaceRunning()) return;
+        lastSetup = setup;
+        BYTE* prof = *(BYTE* const*)0x00D64E20;
+        const BYTE* db = *(const BYTE* const*)0x00D64E4C;
+        if (!prof || !db) return;
+        const int count = *(const int*)(db + 4);
+        const BYTE* recs = *(const BYTE* const*)(db + 8);
+        if (!recs || count <= 0 || count > 256) return;
+        typedef int(__thiscall* ProfileCar_t)(void* cars, int slot);
+        const int viewports = *(const int*)(setup + 0x9C);
+        char line[256] = "";
+        for (int slot = 0; slot < 3; slot++) {
+            const int i = ((ProfileCar_t)0x0041A5D0)(prof + 0x2C4, slot);
+            const char* id = "?";
+            const char* model = "?";
+            if (i >= 0 && i < count) {
+                const BYTE* r = recs + i * 0x1BC;
+                const char* a = *(const char* const*)r;
+                const char* b = *(const char* const*)(r + 0x28);
+                if (a && !IsBadStringPtrA(a, 48)) id = a;
+                if (b && !IsBadStringPtrA(b, 48)) model = b;
+            }
+            static const char* const kSlot[] = { "single player", "online", "split screen" };
+            char part[96];
+            _snprintf_s(part, _TRUNCATE, "%s%s %s (record %d, model %s%s)", slot ? "; " : "", kSlot[slot], id, i, model,
+                        i >= 62 && i <= 81 ? ", DLC car pack" : "");
+            strcat_s(line, part);
+        }
+        Log("race: %d viewport(s), the profile's cars: %s", viewports, line);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
 void OnInputFrame()
 {
+    LogRaceCars();
     CheckD3DHooks();
     if (g_cfg.steamLan) OnlineFrame();  // before the extras below read their settings
     if (s_knownBuild && (g_cfg.patchMask & PATCH_LOD)) {
         static unsigned frame;
         ScaleLodDistances();
+        ApplySplitScreenDetail();
         ApplyCarDetail();
         ScaleShadowDistance();
         if (frame++ % 30 == 0) ScalePowerplayDrawDists();

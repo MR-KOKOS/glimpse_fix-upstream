@@ -134,6 +134,18 @@ hook checks the call site and import slot at startup and logs whether installati
 game then reads the pad itself, and the fix cannot take a button away from it, so the boost, the
 handbrake, the power bar fill and the photo mode take their keys only.
 
+**Split screen detail.** Split screen has tweakables of its own, read off the running game (Downtown at High):
+environment LODs `EnvironmentSS/LODs/Split Screen` (0xD38AB8 ... 0xD38AD0), particle LODs `Particles/Split Screen`
+(0xD3741C ... 0xD3742C), the lights `SplitScreen/Lights` (temp and placed range and fade, 0xD4777C ... 0xD47794:
+75 / 50 m), and the sun shadow in the light rig in use (`**0xD6F860`): 0x88A3E0 takes 0x8988B0 in split screen
+(more than one viewport, 0x79BEF0), which sets one cascade from rig +0x144 range, +0x148 fadeout range, +0x14C
+filter scale and +0x150 / +0x154 slope and bias. The levels' rigs set only the single player shadow, so these are
+the program's defaults, 60 m faded out over 60 m. `SplitScreenDetail=1` copies the single player LOD and particle
+values (after `LodDistanceScale`; those split screen entries are then not scaled themselves) and the rig's
+`DynamicLights` ranges (+0x6EC ... +0x6F8) into them in every frame of a split screen race (only then: in the menus and while a level loads the pointer can lead to a rig that is already freed), and sets the rig's split screen shadow to 150 m
+(at most the rig's own single player range, +0x104) with 40 m fadeout; a rig is used only when its values lie in
+the tweakables' own ranges. Data writes only; Steam build; `PatchMask` bit `0x20000000`.
+
 **Shadow resolution.** In single player all three cascades go into one depth texture of 1024x3072
 (INTZ, or the first of RAWZ, DF24, DF16, D24S8 the device takes), one above the other, drawn through
 viewports at y = 0, 1024 and 2048, with an A8R8G8B8 colour target of the same size bound that is never
@@ -165,11 +177,15 @@ shadows` (0xD716EC), which every pass that draws into the shadow maps checks.
   device hooks and Scaleform `SetViewport` scale its matching drawing rectangles without
   changing `cRenderTarget` dimensions or the HUD quad UVs.
   The stock race glyph cache uses up to 28 px per slot. Large text can fall back to a
-  vector path with different colors, including the split-screen lap slash at 1x. On the
-  render thread, `SetViewport` (vtable `0xC41CF4` slot 20) checks the live font cache,
-  invalidates its glyph batches, raises the slot limit to 128 and raises DialsInfo's
-  raster scale to 4.0. This keeps the text and glow together in the bitmap atlas for
-  both modes, including at 1x. The atlas uses up to about 8 MiB. In single-player the
+  vector path with different colors, including the split-screen lap slash at 1x. With
+  `[Debug] HudFontCache=1` (off by default) `SetViewport` (vtable `0xC41CF4` slot 20) also
+  checks the live font cache on the render thread, invalidates its glyph batches, raises the
+  slot limit to 128 and raises DialsInfo's raster scale to 4.0, which keeps the text and glow
+  together in the bitmap atlas (up to about 8 MiB). It is off because rebuilding the cache
+  while the game runs crashed Scaleform later: seven test runs crashed in its list, text and
+  font-cache release code (0x9F377F, 0x964F8D, 0x992AA7 via 0x8E9B72), in a race or when the
+  results screen closed, and the same runs without it went through; the HUD text behind the
+  car looked right at 4x without it. In single-player the
   larger color and depth surfaces add about 3 MiB at 2x or 17 MiB at 4x. `HudResolution=-1`
   or clearing `PATCH_HUD` (`0x4000000`) leaves both paths as the game configured them.
   Steam build 385319 only (not the Russian depot).
@@ -224,6 +240,17 @@ shadows` (0xD716EC), which every pass that draws into the shadow maps checks.
   fix except Present and Reset (the anisotropic filtering among them). Every hooked slot is now checked
   after each Reset and every input frame; where the runtime's function is back, the fix's hook goes in
   front of it again and calls on to it. A slot another module took over is left to it.
+* **Car decals:** the vehicle compositor (`0x420630`) renders each car's paint, number and decals into a
+  1024x2048 A8R8G8B8 target; the car select shows that target. For a race it is copied into a mipmapped
+  1024x2048 target (`0x4207D3`) with point-filtered `StretchRect`s from the full picture to every level
+  (`0xA1E220`), read back level by level and compressed on the CPU (`0xA1EB70`, encoder `0xA1E960`:
+  per-channel min/max endpoints, a block with any alpha under 0x70 in three-colour mode) into the car's DXT1
+  texture made at `0x7966C0` (1024x2048 for the player's car in single player, 1024x1024 otherwise). The
+  car material keeps it at `+0x2B60` (`0x797580`); the compositor is deleted after the load. With
+  `DecalDetail` (`src/decals.cpp`) the device's `StretchRect` makes each mip level from the one above
+  with a linear filter, and `CreateTexture` makes the car textures A8R8G8B8: the runtime's texture
+  `LockRect`/`UnlockRect` hand the game a scratch buffer for its DXT1 blocks while the level is filled
+  from the read-back picture it has locked (box filtered to the texture's size, alpha cut at 0x70).
 * **Texture detail:** `TextureDetail=1..3` raises the sampler state `MAXMIPLEVEL` on the same samplers,
   so mipmapped textures are drawn at half, a quarter or an eighth of their size; textures without mip
   levels (text, most of the HUD) are not affected.

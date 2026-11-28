@@ -39,6 +39,7 @@ struct Config {
     int   anisotropy;        // forced anisotropic filtering, 0/1 = game default
     float lodDistanceScale;  // environment, particle and powerplay draw distances
     float shadowDistance;    // multiplier for the sun shadow range at High and Very High
+    bool  splitScreenDetail; // experimental: split screen with the single player LODs, lights and a longer shadow (game.cpp)
     bool  vignette;          // keep the cameras' screen edge darkening
     bool  bloom;             // bloom added to the frame (tone mapping stays)
     bool  lensFlare;         // sun, light and screen space lens flares
@@ -68,6 +69,7 @@ struct Config {
     bool  dlcCars;           // experimental: the overlay's DLC cars listed in the front-end car select without UnlockAll (dlccars.cpp)
     bool  dlcCarsCareer;     // experimental, with dlcCars: also in the career's front-end car select
     int   textureDetail;     // 0 = full; 1-3 skip that many of the textures' top mip levels
+    int   decalDetail;       // car decals in a race: 0 as the game (DXT1), 1 the player's car uncompressed, 2 every car (decals.cpp)
     bool  glassFix;          // car glass: no sun specular from the glass's opacity (G-buffer alpha as on the Xbox, glass.cpp)
     bool  textureLoadFix;    // skip D3DX CPU mipmap generation for 2D DDS textures authored without mip levels (diag.cpp)
     bool  raceEndTiming;     // show Continue when the finish card can accept it
@@ -76,6 +78,7 @@ struct Config {
     bool  lapSelect;         // the track select's difficulty button picks the laps
     int   sessionLaps;       // SteamLAN: the session's laps for Race (the host's, online.cpp), 0 = as the game
     bool  uiLog;             // research: the game's calls into its Scaleform menus ([Debug] UiLog, with Log=1)
+    bool  hudFontCache;      // research: HudResolution's font cache upgrade ([Debug] HudFontCache, default 0: it crashes)
     bool  bonusContent;      // the PC cheat code extras: Expressway track, branded cars, liveries
     float wreckTime;         // seconds from a wreck to the respot, 0 = the game's
     int   unlockDecals;      // achievement decals: 0 off, 1 all, 2 only the online ones and the Pure decal (saved)
@@ -126,7 +129,7 @@ enum PatchBits {
     PATCH_UNLOCK = 0x4000, PATCH_SAVEDIAG = 0x8000, PATCH_ROUTEMARKER = 0x10000, PATCH_BOOST = 0x20000, PATCH_AIBOOST = 0x40000, PATCH_FLARES = 0x80000, PATCH_INTRO = 0x100000, PATCH_CAMERA = 0x200000,
     PATCH_ONLINE = 0x400000, PATCH_RACEEND = 0x800000, PATCH_LAPS = 0x1000000,
     PATCH_POWERPLAY_FLANGER = 0x2000000, PATCH_HUD = 0x4000000, PATCH_TEXLOAD = 0x8000000,
-    PATCH_DLC_RECORDS = 0x10000000,
+    PATCH_DLC_RECORDS = 0x10000000, PATCH_SPLITDETAIL = 0x20000000,
     PATCH_ALL = 0xFFFFFFFF
 };
 
@@ -255,6 +258,7 @@ void PatchCamera();
 void CameraTick();       // per input frame: zoom keys, HUD key, photo mode
 void ApplyExplosionShake();  // per input frame: ExplosionShakeOff=1
 bool SinglePlayerRace(); // a race camera runs on a single screen (not paused)
+bool SplitScreenRace();  // a race camera runs in split screen (not paused)
 bool CameraBlocksPad();  // photo mode drives the camera with the pad: the game sees it idle
 bool RaceCameraHooked(); // the race camera updates are hooked, so RaceRunning() can see a race
 bool RaceSceneRunning(); // a crash or takedown camera of the race runs (a car is wrecked): still the race

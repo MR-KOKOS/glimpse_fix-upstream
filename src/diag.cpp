@@ -12,6 +12,17 @@ typedef HRESULT(STDMETHODCALLTYPE* CreateDevice_t)(IDirect3D9*, UINT, D3DDEVTYPE
 typedef HRESULT(STDMETHODCALLTYPE* Present_t)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
 typedef HRESULT(WINAPI* D3DXSaveSurfaceToFileA_t)(LPCSTR, DWORD, IDirect3DSurface9*, const PALETTEENTRY*, const RECT*);
 
+// decals.cpp - DecalDetail: the cars' composited decals uncompressed, their mip levels filtered
+typedef HRESULT(STDMETHODCALLTYPE* StretchRect_t)(IDirect3DDevice9*, IDirect3DSurface9*, const RECT*, IDirect3DSurface9*,
+                                                  const RECT*, D3DTEXTUREFILTERTYPE);
+void DecalsInit();
+bool DecalsActive();
+D3DFORMAT DecalsFormatFor(const DWORD* sp, UINT w, UINT h, UINT levels, DWORD usage, D3DFORMAT fmt, D3DPOOL pool);
+bool DecalsTextureCreated(IDirect3DTexture9* t, const DWORD* sp, UINT w, UINT h, UINT levels, DWORD usage, D3DFORMAT asked,
+                          D3DFORMAT made, D3DPOOL pool);
+bool DecalsStretchRect(StretchRect_t orig, IDirect3DDevice9* dev, IDirect3DSurface9* src, const RECT* sr, IDirect3DSurface9* dst,
+                       const RECT* dr, D3DTEXTUREFILTERTYPE filter, HRESULT* hr);
+
 static Direct3DCreate9_t s_origCreate9;
 static CreateDevice_t s_origCreateDevice;
 static Present_t s_origPresent;
@@ -373,8 +384,6 @@ static void CaptureBackBuffer(IDirect3DDevice9* dev, DWORD index)
 // the draws of the pixel shaders in DumpWatchPS are captured before and after (see LogDraw below). Only
 // reads; the device state the game set is never changed (copies go through surfaces of our own).
 typedef HRESULT(STDMETHODCALLTYPE* SetRenderTarget_t)(IDirect3DDevice9*, DWORD, IDirect3DSurface9*);
-typedef HRESULT(STDMETHODCALLTYPE* StretchRect_t)(IDirect3DDevice9*, IDirect3DSurface9*, const RECT*, IDirect3DSurface9*,
-                                                  const RECT*, D3DTEXTUREFILTERTYPE);
 typedef HRESULT(STDMETHODCALLTYPE* DrawPrimitive_t)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, UINT);
 typedef HRESULT(STDMETHODCALLTYPE* DrawIndexedPrimitive_t)(IDirect3DDevice9*, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT);
 typedef HRESULT(STDMETHODCALLTYPE* DrawPrimitiveUP_t)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, const void*, UINT);
@@ -1603,9 +1612,14 @@ static bool HudEnsureFontCacheInner(bool inHudPass, bool* hardFail)
     return ok;
 }
 
+// Off unless [Debug] HudFontCache=1: in testing (2026-11-28, seven runs) the rebuild below, done from SetViewport
+// while menus and the race HUD hold glyph batches, left Scaleform with freed or overwritten objects: crashes in its
+// list, text and font-cache release code (0x9F377F, 0x964F8D, 0x992AA7 via 0x8E9B72), in a race or when the
+// results screen closed. Without it (HudResolution keeps the larger HUD target) the same runs went through, and
+// the HUD text behind the car looked right at 4x on that setup.
 static bool HudEnsureFontCache(bool inHudPass)
 {
-    if (!s_hudReady || s_hudFontCacheFailed) return false;
+    if (!s_hudReady || s_hudFontCacheFailed || !g_cfg.hudFontCache) return false;
     bool hardFail = false;
     bool ok = false;
     __try {
@@ -1899,7 +1913,9 @@ static HRESULT STDMETHODCALLTYPE Hook_SetRenderTarget(IDirect3DDevice9* dev, DWO
 static HRESULT STDMETHODCALLTYPE Hook_StretchRect(IDirect3DDevice9* dev, IDirect3DSurface9* src, const RECT* sr, IDirect3DSurface9* dst,
                                                   const RECT* dr, D3DTEXTUREFILTERTYPE filter)
 {
-    HRESULT hr = s_origStretchRect(dev, src, sr, dst, dr, filter);
+    HRESULT hr;
+    if (!DecalsStretchRect(s_origStretchRect, dev, src, sr, dst, dr, filter, &hr))  // DecalDetail: filtered mip levels
+        hr = s_origStretchRect(dev, src, sr, dst, dr, filter);
     if (s_dumping && s_pass < 120) {
         char a[128], b[128];
         DescribeSurface(src, a);
@@ -2106,6 +2122,7 @@ static HRESULT STDMETHODCALLTYPE Hook_CreateTexture(IDirect3DDevice9* dev, UINT 
 {
     HRESULT hr;
     const DWORD* sp = (const DWORD*)_AddressOfReturnAddress();
+    bool decalsNoted = false;
     if (ShadowAtlasRequest(w, h, levels, usage, fmt, pool)) {
         UINT f = s_shadowFactor;
         hr = s_origCreateTexture(dev, w * f, h * f, levels, usage, fmt, pool, out, shared);
@@ -2167,8 +2184,17 @@ static HRESULT STDMETHODCALLTYPE Hook_CreateTexture(IDirect3DDevice9* dev, UINT 
                 Log("3D HUD: colour target %ux%u instead of %ux%u (surface %p)", w * f, h * f, w, h, surfPtr);
         }
     } else {
-        hr = s_origCreateTexture(dev, w, h, levels, usage, fmt, pool, out, shared);
+        D3DFORMAT made = DecalsFormatFor(sp, w, h, levels, usage, fmt, pool);  // DecalDetail: car textures uncompressed
+        hr = s_origCreateTexture(dev, w, h, levels, usage, made, pool, out, shared);
+        if (made != fmt && (FAILED(hr) || !out || !*out || !DecalsTextureCreated(*out, sp, w, h, levels, usage, fmt, made, pool))) {
+            if (SUCCEEDED(hr) && out && *out) (*out)->Release();
+            hr = s_origCreateTexture(dev, w, h, levels, usage, fmt, pool, out, shared);  // as the game asked
+            made = fmt;
+        }
+        decalsNoted = made != fmt;
     }
+    // every texture made here, so a new one at an old tagged one's address is not taken for it
+    if (!decalsNoted && SUCCEEDED(hr) && out && *out) DecalsTextureCreated(*out, sp, w, h, levels, usage, fmt, fmt, pool);
     InterlockedIncrement(&s_createSeen);
     DWORD chain[4] = {};
     int n;
@@ -2846,6 +2872,11 @@ static HRESULT STDMETHODCALLTYPE Diag_CreateDevice(IDirect3D9* d3d, UINT adapter
                        vt[43] == (void*)Hook_Clear && vt[47] == (void*)Hook_SetViewport &&
                        vt[75] == (void*)Hook_SetScissorRect;
             if (s_shadowFactor > 1) Log("shadow maps: %ux resolution", s_shadowFactor);
+        }
+        DecalsInit();
+        if (DecalsActive()) {  // DecalDetail: the car textures as they are made, the compositor's mip copies
+            PatchVtable(vt, 23, (void*)Hook_CreateTexture, (void**)&s_origCreateTexture);
+            PatchVtable(vt, 34, (void*)Hook_StretchRect, (void**)&s_origStretchRect);
         }
         if (hudWant) HudActivate(hudScale);
         if (g_cfg.log || g_cfg.glassFix) {  // the frame dump's draw lines; the glass fix's blend change

@@ -766,6 +766,7 @@ static void SetPhoto(bool on, const char* why)
 }
 
 bool SinglePlayerRace() { return InRace() && Viewports() < 2; }
+bool SplitScreenRace() { return InRace() && Viewports() >= 2; }
 
 // per input frame: zoom keys, HUD key, photo mode
 void CameraTick()
