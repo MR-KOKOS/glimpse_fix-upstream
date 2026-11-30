@@ -7,10 +7,12 @@ that adds what the port never had, with a settings program instead of hand-editi
 > DVD version and packs that replace the exe are not supported ([why](#copy-protection)). Supported
 > language builds: [technical notes](docs/TECHNICAL.md#supported-executables).
 
-> **2.3.0 is in beta.** New in it: your own Xbox 360 DLC on the PC (experimental), set up with one
-> button. Please report what works and what doesn't with the
-> [issue forms](https://github.com/frankyfife/glimpse_fix/issues/new/choose) and attach
-> `SplitSecondPad.log` (`Log=1`).
+> **2.3.0 is in beta** ([latest: 2.3.0-beta.5](https://github.com/frankyfife/glimpse_fix/releases)). New in
+> it: your own Xbox 360 DLC on the PC (experimental, set up with one button), sound as on the console,
+> a sharp HUD behind the car, sharper car decals, the lap choice, save backups and more. Please report
+> what works and what doesn't with the [issue forms](https://github.com/frankyfife/glimpse_fix/issues/new/choose)
+> and attach `SplitSecondPad.log` (`Log=1`). For a tested build use
+> [2.2.0](https://github.com/frankyfife/glimpse_fix/releases/tag/v2.2.0).
 
 ## Features
 
@@ -24,19 +26,24 @@ that adds what the port never had, with a settings program instead of hand-editi
   detail.
 * **Image:** SMAA anti-aliasing with a sharp HUD, console-size power play icons, motion blur matched to
   60 fps, anisotropic filtering; vignette, gradient, bloom and flares switchable; car glass as on the
-  Xbox 360; texture load stutter fix; a sharp HUD behind the car at high resolutions; sharper car decals in races.
+  Xbox 360.
+* **Sharper details:** the HUD behind the car drawn at 2x or 4x at high resolutions, with the split
+  screen HUD text in the right colours; car decals in races as sharp as in the car select (the game
+  squeezes them into a coarse compressed copy); no stutter when menus and results load their pictures.
 * **Sound as on the console:** opponents' engines are audible again, matched to each car, and
-  adjustable in volume; dynamic mixer ducking, 3D voice placement, sound bank offset fixes and the
-  Xbox 360's reverb presets.
+  adjustable in volume; dynamic mixer ducking, 3D voice placement, sound bank offset fixes, the
+  Xbox 360's reverb presets and the sweeping effect on Power Play sounds.
 * **Ultrawide** and **HDR output** (paper white and highlights up to the display's peak).
-* **Skippable cutscenes:** press twice to skip the season's movies, the end sequence and the boot
-  movies.
+* **Skippable cutscenes:** press twice to skip the season's movies and the end sequence; the boot
+  movies end on the first press.
+* **Season with everything unlocked:** with *Everything unlocked* the season moves on after an
+  episode instead of hanging on a black movie.
 
 **Extras** (all off by default)
 
 | | |
 |---|---|
-| **Boost** / **Handbrake** | Hold X / Y (keyboard: left Shift / Space): surge up to 324 km/h, or brake into a slide. |
+| **Boost** / **Handbrake** | Hold X / Y (keyboard: left Shift / Space): surge up to 324 km/h, or brake into a slide. In split screen for both players, each with their own pad or the keyboard. |
 | **AI boost** *(experimental)* | The AI boosts too, up to a *chaos mode* with a full power play bar. |
 | **Full power play bar** | LS + RS (keyboard: left Ctrl) fills it. |
 | **Everything unlocked** | All tracks, events, modes and cars, plus the PC's bonus content; your profile is not changed. |
@@ -44,10 +51,11 @@ that adds what the port never had, with a settings program instead of hand-editi
 | **Pick the laps** | 1 to 9 laps on Quick Play Race's track select, also in split screen (up to 16 in the settings program, but the HUD shows only one digit); with Online over Steam the host's pick applies to its LAN game (up to 8). A race with a changed count keeps no personal best. |
 | **Quicker finish card** | Continue shows as soon as the single-player finish card accepts it. |
 | **Save backups** | At every game start a copy of your saves, up to 5 kept, outside the save folder. |
+| **Split screen detail** *(experimental)* | Split screen with the single player draw distances, track lights and a longer sun shadow. The game lowers them there, which makes split screen look brighter and lets things pop in. |
 | **Camera** | Field of view, zoom, less shake, a HUD key and a **photo mode** with depth of field. |
 | **Potato presets** | For very weak PCs, at 60 fps. |
 | **Online over Steam** *(experimental)* | The game's LAN mode over the internet with a Steam lobby. [Details](docs/ONLINE.md) |
-| **Your own Xbox DLC** *(experimental)* | Converts your own Xbox 360 DLC dump on your PC: 11 cars, the Deadline mode, the tracks Quarry and Minepit Park. [Below](#your-own-xbox-dlc-experimental) |
+| **Your own Xbox DLC** *(experimental)* | Converts your own Xbox 360 DLC dump on your PC: 11 cars, the Deadline mode, the tracks Quarry and Minepit Park, Survival Race, Quarry's music, optional personal bests for the DLC events. [Below](#your-own-xbox-dlc-experimental) |
 | **Texture dump** | All the game's textures as DDS files, the groundwork for texture packs. [Details](docs/TEXTURE_DUMP.md) |
 
 All buttons and keys can be changed. Every feature in detail: [technical notes](docs/TECHNICAL.md).
@@ -90,8 +98,9 @@ program, page *DLC*: **Set up DLC**. It
 4. converts everything on your PC (about 10 minutes the first time),
 5. backs up your saves, installs into `glimpse_dlc` in the game folder and turns on the settings.
 
-*Uninstall* on the same page takes it out again. Details, the command line and `setup_deps.bat`:
-[docs/DLC.md](docs/DLC.md).
+*Uninstall* on the same page takes it out again. With *DLC personal bests* (`PersonalBests`, off by
+default) your bests in the original DLC events are kept in your profile and shown on the Quick Play
+track card, as on the Xbox. Details, the command line and `setup_deps.bat`: [docs/DLC.md](docs/DLC.md).
 
 ## Copy protection
 
@@ -113,13 +122,19 @@ redistributes the paid Xbox DLC without a license. Please reproduce problems wit
   work for both players (Steam build, not the Russian depot); tested with two pads and with one player on
   the keyboard. With `HandbrakeMode=2` a player on the keyboard gets the drift handbrake, as the brake
   goes through a pad's trigger.
-* Full ultrawide mode, Online over Steam and the DLC are experimental.
+* Full ultrawide mode, Online over Steam, the DLC and split screen detail are experimental.
+* The lap choice: the game's HUD shows one digit, so 10 laps and more read wrong (the race runs the
+  full count); online the game allows at most 8; the host's laps in an Online over Steam game are not
+  tested yet.
+* `DecalDetail=2` (every car's decals uncompressed) needs about 85 MB more memory and is hardly
+  visible in split screen.
 * HDR runs in a borderless window; the Steam overlay may not show.
 * With a wheel or other DirectInput device, the controls screen names inputs generically.
 * `UnlockDecals`: finish the race or leave it through the pause menu so the profile is saved.
 * Russian Steam build: the options new in 2.2.0 are checked against a dump, not yet played; no DLC.
-* SMAA in split screen: the fix for [#15](https://github.com/frankyfife/glimpse_fix/issues/15) is in,
-  not yet confirmed in the game.
+  Most options new in 2.3.0 (sharp HUD, car decals, lap choice, split screen detail, Power Play
+  flanger) are for the German/English build only.
+* Proton / Steam Deck: the DLC overlays do not load yet ([#16](https://github.com/frankyfife/glimpse_fix/issues/16)).
 * Audio: the game forces FMOD to DirectSound 5.1; the LFE channel and the pause menu are silent in the
   game's own mix. High Octane DLC supercars use individual stock engine fallbacks as opponents when
   a matching bank is unavailable ([details](docs/HIGH_OCTANE_AUDIO.md)). On the Russian Steam depot `Ducking`, `SoundPlacement`,
@@ -135,7 +150,12 @@ Bug reports: `Log=1` (settings program, *Debug*), then attach `SplitSecondPad.lo
 * [Back on Air](https://github.com/xenophobentx/back-on-air) by xenophobentx gave the ideas for the
   opponent engine fix, the opponent car detail and the longer shadow distance; worked out and written
   independently here, no code taken.
-* MR-KOKOS: the full ultrawide mode (`UltrawideFix=2`).
+* MR-KOKOS: the full ultrawide mode, the console sound (opponent engines per car, ducking, sound
+  placement, bank fix), the lap choice, the quicker finish card, the sharp HUD, the texture load
+  stutter fix, the Power Play flanger, the season fix with everything unlocked, the DLC personal bests,
+  and very thorough beta tests and reviews.
+* JOHN30011887 and C3S4RM3W: reports and requests that led to the season fix, split screen detail
+  and the lap choice in split screen and online.
 * EndlessPapercuts: the request for skippable cutscenes
   ([#11](https://github.com/frankyfife/glimpse_fix/issues/11)).
 * [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando
