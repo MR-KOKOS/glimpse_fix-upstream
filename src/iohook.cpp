@@ -1,5 +1,6 @@
 // File I/O hooks for virtual archives (see iohook.h, DESIGN.md)
 #include "iohook.h"
+#include <cstring>
 #include <unordered_map>
 
 IoReal g_ioReal;
@@ -62,6 +63,18 @@ void SetPos(HANDLE h, uint64_t pos)
     auto it = s_handles.find(h);
     if (it != s_handles.end()) it->second.pos = pos;
     ReleaseSRWLockExclusive(&s_lock);
+}
+
+// The import slot behind one of kernel32's exports: FF 25 [slot] (jmp [slot], Windows), or Wine's hot-patchable
+// stub 8B FF 55 8B EC 5D FF 25 [slot] (mov edi,edi; push ebp; mov ebp,esp; pop ebp; jmp [slot]): the push and pop
+// cancel out, so it is the same jump through the same kind of slot (Wine 11 / Proton, #16). NULL for anything else.
+void** ExportSlot(const BYTE* p)
+{
+    static const BYTE kWineStub[8] = {0x8B, 0xFF, 0x55, 0x8B, 0xEC, 0x5D, 0xFF, 0x25};
+    if (!p) return NULL;
+    if (p[0] == 0xFF && p[1] == 0x25) return *(void** const*)(p + 2);
+    if (!memcmp(p, kWineStub, sizeof kWineStub)) return *(void** const*)(p + 8);
+    return NULL;
 }
 
 bool Swap(void** slot, void* hook)
@@ -266,9 +279,8 @@ int IoInstallKernel32Slots()
     HMODULE k32 = GetModuleHandleA("kernel32.dll");
     void** slots[4];
     for (int i = 0; i < 4; i++) {
-        const BYTE* p = (const BYTE*)GetProcAddress(k32, names[i]);
-        if (!p || p[0] != 0xFF || p[1] != 0x25) return 0;  // not a jmp [slot] thunk: leave everything alone
-        slots[i] = *(void***)(p + 2);
+        slots[i] = ExportSlot((const BYTE*)GetProcAddress(k32, names[i]));
+        if (!slots[i]) return 0;  // not a jmp [slot] thunk: leave everything alone
         // the slot must be kernel32's own (its import table), and still hold a function outside kernel32 (an empty
         // slot or one that points back into kernel32 would become the "real" function every read and close goes to)
         HMODULE owner = NULL, target = NULL;
@@ -358,9 +370,8 @@ int IoInstallCreateFileRedirect(IoRedirect_t fn)
     HMODULE k32 = GetModuleHandleA("kernel32.dll");
     void** slots[3];
     for (int i = 0; i < 3; i++) {
-        const BYTE* p = (const BYTE*)GetProcAddress(k32, names[i]);
-        if (!p || p[0] != 0xFF || p[1] != 0x25) return 0;  // not a jmp [slot] thunk: leave everything alone
-        slots[i] = *(void***)(p + 2);
+        slots[i] = ExportSlot((const BYTE*)GetProcAddress(k32, names[i]));
+        if (!slots[i]) return 0;  // not a jmp [slot] thunk: leave everything alone
         HMODULE owner = NULL;
         if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                 (LPCSTR)slots[i], &owner) || owner != k32 || !*slots[i])

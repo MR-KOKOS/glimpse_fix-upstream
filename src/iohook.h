@@ -38,8 +38,8 @@ struct IoStats {
 extern IoStats g_ioStats;
 
 // Installation (a data write, no code is changed): kernel32's own import slots behind its export thunks
-// (FF 25 = jmp [slot]); works from DllMain, before the game's import table exists, and catches every kernel32
-// caller in the process. The game's own import slots (SecuROM fills them) are not touched. Returns 4, or 0 when
+// (FF 25 = jmp [slot]; under Wine/Proton the same jump behind a hot-patch prologue); works from DllMain, before
+// the game's import table exists, and catches every kernel32 caller in the process. The game's own import slots (SecuROM fills them) are not touched. Returns 4, or 0 when
 // not all four could be swapped (then none is); a second call with the hooks in place returns 4 again.
 int IoInstallKernel32Slots();
 void IoUninstall();  // puts the saved slot values back
