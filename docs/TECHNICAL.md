@@ -671,7 +671,9 @@ as expected, and otherwise stays off.
 * **kernel32 import-slot redirect:** the game reads resident.ark before its own import table is filled,
   and its `CreateFileA` slot holds the copy protection's wrapper, which is left alone. So the four
   functions are taken over in kernel32's own import table behind its `jmp [slot]` export thunks, while
-  the DLL loads. The same way, `CreateFileA/W` and `FindFirstFileA` send opens and existence checks of
+  the DLL loads. Under Wine / Proton the same jump sits behind a hot-patch prologue
+  (`mov edi,edi; push ebp; mov ebp,esp; pop ebp; jmp [slot]`, the push and pop cancel out); both forms
+  are read. The same way, `CreateFileA/W` and `FindFirstFileA` send opens and existence checks of
   the DLC tracks' level archives, sound banks and movies (and the modes' movies) to
   `glimpse_dlc\<name>\data\...` when they are not below `data` (all three or none; without them the
   tracks whose files lie there are left out). When the overlays cannot be used after all, every slot

@@ -7,12 +7,9 @@ that adds what the port never had, with a settings program instead of hand-editi
 > DVD version and packs that replace the exe are not supported ([why](#copy-protection)). Supported
 > language builds: [technical notes](docs/TECHNICAL.md#supported-executables).
 
-> **2.3.0 is in beta** ([latest: 2.3.0-beta.5](https://github.com/frankyfife/glimpse_fix/releases)). New in
-> it: your own Xbox 360 DLC on the PC (experimental, set up with one button), sound as on the console,
-> a sharp HUD behind the car, sharper car decals, the lap choice, save backups and more. Please report
-> what works and what doesn't with the [issue forms](https://github.com/frankyfife/glimpse_fix/issues/new/choose)
-> and attach `SplitSecondPad.log` (`Log=1`). For a tested build use
-> [2.2.0](https://github.com/frankyfife/glimpse_fix/releases/tag/v2.2.0).
+> **New in 2.3.0** ([release](https://github.com/frankyfife/glimpse_fix/releases/tag/v2.3.0)): your own Xbox 360
+> DLC on the PC (experimental, set up with one button, also on Proton / Steam Deck), sound as on the console,
+> a sharp HUD behind the car, sharper car decals, the lap choice, save backups and more.
 
 ## Features
 
@@ -84,8 +81,8 @@ only *Original game* also resets the lap count picked in the game. Presets leave
 
 If you bought Split/Second's DLC on your Xbox 360, glimpse_fix converts **your own copy** so the PC
 game loads it. **No DLC content comes with glimpse_fix or is downloaded by it**, and the converted files
-stay on your PC; please do not share them. Steam version, German and English depots; the Russian depot
-may follow after the beta.
+stay on your PC; please do not share them. Steam version, German and English depots, on Windows and on
+Proton / Steam Deck; the Russian depot may follow later.
 
 You need your DLC as the console stores it (the folder `425607E7` with `00000002`), about 4 GB free on
 C:, and the folder `glimpse_tools` from the release zip in the game folder. Then, in the settings
@@ -134,7 +131,6 @@ redistributes the paid Xbox DLC without a license. Please reproduce problems wit
 * Russian Steam build: the options new in 2.2.0 are checked against a dump, not yet played; no DLC.
   Most options new in 2.3.0 (sharp HUD, car decals, lap choice, split screen detail, Power Play
   flanger) are for the German/English build only.
-* Proton / Steam Deck: the DLC overlays do not load yet ([#16](https://github.com/frankyfife/glimpse_fix/issues/16)).
 * Audio: the game forces FMOD to DirectSound 5.1; the LFE channel and the pause menu are silent in the
   game's own mix. High Octane DLC supercars use individual stock engine fallbacks as opponents when
   a matching bank is unavailable ([details](docs/HIGH_OCTANE_AUDIO.md)). On the Russian Steam depot `Ducking`, `SoundPlacement`,
@@ -155,7 +151,8 @@ Bug reports: `Log=1` (settings program, *Debug*), then attach `SplitSecondPad.lo
   stutter fix, the Power Play flanger, the season fix with everything unlocked, the DLC personal bests,
   and very thorough beta tests and reviews.
 * JOHN30011887 and C3S4RM3W: reports and requests that led to the season fix, split screen detail
-  and the lap choice in split screen and online.
+  and the lap choice in split screen and online; C3S4RM3W also tracked down and tested the DLC on
+  Proton / Steam Deck.
 * EndlessPapercuts: the request for skippable cutscenes
   ([#11](https://github.com/frankyfife/glimpse_fix/issues/11)).
 * [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando
