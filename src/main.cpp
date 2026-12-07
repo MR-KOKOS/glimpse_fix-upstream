@@ -208,9 +208,10 @@ static void LoadConfig()
     g_cfg.particleAttach = IniBool("Graphics", "ParticleAttach", false);
     {
         char buf[32];
-        IniString("Debug", "ParticleAttachMask", "0x7E", buf, sizeof(buf));
-        g_cfg.particleAttachMask = (unsigned)strtoul(buf, NULL, 0) & 0x7E;
+        IniString("Debug", "ParticleAttachMask", "0x7F", buf, sizeof(buf));
+        g_cfg.particleAttachMask = (unsigned)strtoul(buf, NULL, 0) & 0x7F;
     }
+    g_cfg.draftTextureFix = IniBool("Graphics", "DraftTextureFix", false);
     g_cfg.glassFix = IniBool("Graphics", "GlassFix", true);
     g_cfg.textureLoadFix = IniBool("Graphics", "TextureLoadFix", true);
     g_cfg.opponentEngines = IniBool("Audio", "OpponentEngines", true);

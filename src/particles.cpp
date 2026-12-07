@@ -9,6 +9,7 @@ struct AttachmentChoice {
     const char* name;
 };
 const AttachmentChoice kChoices[] = {
+    { 0x01, 0, "slip_stream" },
     { 0x02, 2, "DEBRIS_COLLISION" },
     { 0x04, 12, "CRASH_SPARKS_CRAZY" },
     { 0x08, 13, "SPARKS_CRAZY" },
@@ -70,7 +71,7 @@ void UpdateDefinitions()
         ParticleReject(0x04, "definition storage layout mismatch; skipped");
         return;
     }
-    const unsigned selected = g_cfg.particleAttachMask & 0x7E;
+    const unsigned selected = g_cfg.particleAttachMask & 0x7F;
     // Validate the complete identity before writing any selected record. The PC fourth byte
     // stays 1: the PC reads only the first byte, so this is deliberately not a DWORD swap.
     unsigned pending = 0;
@@ -117,7 +118,7 @@ void InstallParticleAttach()
 {
     s_enabled = false;
     if (s_faulted || !g_cfg.particleAttach || !(g_cfg.patchMask & PATCH_PARTICLES) ||
-        !(g_cfg.particleAttachMask & 0x7E)) return;
+        !(g_cfg.particleAttachMask & 0x7F)) return;
     if (CurrentBuild() != BUILD_STEAM ||
         !BytesMatch((void*)0x007BB494, "A3E825D800E832BD0600") ||
         !BytesMatch((void*)0x007B8237, "893DE825D800E86E80CEFF") ||
@@ -143,7 +144,7 @@ void InstallParticleAttach()
 void ParticleAttachTick()
 {
     if (!s_enabled || !g_cfg.particleAttach || !(g_cfg.patchMask & PATCH_PARTICLES) ||
-        !(g_cfg.particleAttachMask & 0x7E)) return;
+        !(g_cfg.particleAttachMask & 0x7F)) return;
     // Called only by the existing game-thread input callback (wrapped pads or fallback).
     __try {
         UpdateDefinitions();

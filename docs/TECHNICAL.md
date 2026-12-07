@@ -24,11 +24,12 @@ English depots, not the Russian depot: on any other build the DLL leaves all of 
 
 `Graphics.ParticleAttach=1` enables `src/particles.cpp` only for Steam build 385319,
 with `PATCH_PARTICLES` (`0x40000000`). The PC and Xbox 360 definition tables each
-have 29 records of 0x380 bytes, names at +0x2C0. Six named records have PC bytes
-`00 00 00 01` at +0x158 versus Xbox `01 00 00 00`. The PC readers at
+have 29 records of 0x380 bytes, names at +0x2C0. Seven named records (0 `slip_stream`, 2, 12, 13,
+17, 18, 27) have PC bytes `00 00 00 01` at +0x158 versus Xbox `01 00 00 00`. The PC readers at
 0x7DF900, 0x7DD28C and 0x7B6C36 load the first byte. The fix sets only that byte
 to 1, leaving all other fields and effects untouched. `Debug.ParticleAttachMask`
-selects the six records (see INI documentation) and defaults to 0x7E.
+selects the seven records (see INI documentation) and defaults to 0x7F; bit 0x01 is record 0,
+the slipstream (drafting) streaks.
 
 Static executable inspection establishes the lifetime path: constructor 0x7B8A70
 returns before publication to 0xD825E8 at 0x7BB494. Manager +8 points to a header
@@ -43,7 +44,7 @@ allocation or executable hook is introduced by this feature.
 Executable signatures cover publication, unload, record iteration, all three
 attachment readers, emission at 0x7BA9E0, and both working-copy byte transfers.
 The update checks the manager vtable and registration flag, count 29,
-writable non-executable record memory, all six exact names, and whether each
+writable non-executable record memory, all seven exact names, and whether each
 selected field is in its original or corrected state.
 Already-authored `01 00 00 00` fields are accepted without changes. If neither
 wrapped input nor the native-input fallback callback is available, installation
@@ -66,6 +67,70 @@ Emission uses this working byte to select arguments for 0x7DFD50. On Steam
 build 385319, Downtown Central lab runs verified all six loaded definition flags
 and the sampled slide-smoke emission copy across initial load, Restart, and a
 fresh race load. Defaults and the Original game preset keep the feature off.
+Record 0 (`slip_stream`, mask bit 0x01) follows the same checks; its definition's material
+reference at +0x370 is bound through 0x508100 at 0x7BA8A1 (`mov ecx, ebx` with ebx = [+0x370]).
+
+### Slipstream texture (opt-in)
+
+`Graphics.DraftTextureFix=1` enables `src/draft_texture.cpp` only for Steam build 385319, with
+`PATCH_PARTICLES` (`0x40000000`; the two vehicle particle corrections share the development bit,
+each has its own user option, and the last free bit `0x80000000` stays free).
+`Vehicles/Particles/Standard/VehicleParticles.textures` (resident, key 0xA2A0CD1D) holds seven
+textures; `VEH_draftlines` (container key 0x03D53EF3) is the only one named for the draft and
+one of two volume textures (the other, `Smoke02_vehicle`, 128x128x64, is the smoke records'):
+DXT1, 256x256x16, one level, sRGB flag set, the same 128-byte DDS header on both platforms. The
+material file that links the `slip_stream` emitter to it is not in that container, so the link is
+taken from the names. Its 16 slices are animation frames of streaks with red 255, blue 0 and
+alpha 255 in every texel; only green varies (0–215).
+
+Decoded against the Xbox 360 file (untiled, 3D tiling), the PC file is: slice k (0..3) block row
+y < 32 = Xbox frame 4k block row 2y, block row y >= 32 = Xbox frame 4k+1 block row 2(y−32), all
+16384 blocks exact; slices 4..15 are zero bytes (black). The PC file thus keeps frames 0, 1, 4,
+5, 8, 9, 12, 13 at every other 4-texel row band, each squeezed into half a slice, and nothing of
+frames 2, 3, 6, 7, 10, 11, 14, 15. Sampled across the volume, three quarters of it is black and the
+rest shows two squashed frames per slice.
+
+The loader `Crayon2::cTextureDataLoadHandler` (0x5069F0) passes each container entry with its
+group data and offset to 0x511880, which takes the entry's depth field (+0x10): 1 → 2D
+(`D3DXCreateTextureFromFileInMemory`), 6 → cube (0x511560), anything else → 0x511520, which calls
+the thunk 0x755D5A → import slot 0xB9B3C4 `d3dx9_42.dll!D3DXCreateVolumeTextureFromFileInMemory`
+with (device, data + 4, u32 size at data, &[entry+0x38]). Every volume texture goes through that
+one call. The fix wraps the import slot (found by name with `FindImport`, required to be 0xB9B3C4)
+after checking the bytes at 0x506A03, 0x511883, 0x5118C7, 0x5118E1, 0x511520 and 0x755D5A.
+A call is changed only when the buffer is exactly 524416 bytes, has that DDS header (read first
+from a 128-byte copy, so other volumes of that size pass without an allocation), slices 4..15
+are zero, every block of slices 0..3 is a green-only 4-colour block (red 31 and blue 0 at both
+ends, or a flat block `c1 = c0 − 1` with indices 0, the Xbox encoder's form) and the FNV-1a 64 hash
+of slices 0..3 is 0xF40097B406095297. The game's buffer is copied under SEH and never written;
+D3DX receives a repaired copy of the same size and format. Any other buffer is passed on
+unchanged (one log line for a 256x256x16 DXT1 volume that fails the content checks, with the
+observed hash when only the hash differs); if D3DX refuses the copy, the original is loaded.
+
+Repair (all from the PC file): the 16384 surviving blocks are written byte for byte to their frame
+and even block row; odd block rows are interpolated linearly between texel rows 8r+3 and 8r+8 (the
+last repeats row 251) and encoded green-only in the same block form. The Xbox frames are barely
+correlated (neighbours differ by 8–24 mean absolute green, about as much as any two frames), so a
+blend of the kept neighbours is a dim double exposure that pulses every fourth frame. Instead frame
+4k+2 is frame 4k+9 and frame 4k+3 is frame 4k+12 (mod 16) mirrored left to right: every rebuilt frame
+is used once, 7 or 9 frames (about half the cycle) from where it plays itself. The mirror is exact on
+DXT1 blocks (block x ← 63 − x, endpoints kept, each index row reversed), so nothing is re-encoded.
+Offline against the decoded Xbox file (green): kept frames 0.48 mean absolute error (exact rows 0,
+rebuilt rows 0.96) against 20.9 shipped. The lost frames are not the originals (error 18.3), but
+their statistics are those of real frames: std 34.9 (Xbox 34.5, blends 30.5), p99 146 (152, blends
+122), mean |dG/dx| 5.06 (5.01, 3.93), area with green ≥ 1 52.9% (50.7%, 59.7%); adjacent-frame
+change by phase 19.1/20.6/19.4/18.5 (Xbox 19.1/19.3/13.5/17.5, blends 19.1/6.5/6.5/6.5).
+
+The repaired copy is created with `D3DXCreateVolumeTextureFromFileInMemoryEx` (resolved from
+d3dx9_42.dll with `GetProcAddress`; the exe does not import it) with MipLevels 1, format and size
+from the file, `D3DPOOL_MANAGED`, `D3DX_FILTER_NONE`, as authored on both platforms. The default call
+passes MipLevels `D3DX_DEFAULT` and so builds a full chain (see TextureLoadFix); for a volume each
+level also halves the depth, averaging neighbouring frames, which the sampler would show where the
+effect is minified if the material enables mip filtering: 0x516A80 sets MIPFILTER/MAXMIPLEVEL from
+the material when the sampler slot's +8 byte is set, else MIPFILTER NONE. The loader (0x511520)
+only stores the texture pointer (+0x38, +0x24) and reads no level count; volume textures are not
+eligible for the Anisotropy/TextureDetail sampler changes (2D and cube only). If the Ex call is
+missing or fails, the repaired copy goes to the default call (one log line). The repair line logs
+the created texture's level count.
 
 ### Controllers
 
@@ -1006,6 +1071,7 @@ the Russian build's place from `src/build_ru.inc`.
 | `0x00D1DB68`, `0x00D1DB78`, `0x00D1DB88` | 3D player tag name width, icon width, icon offset x (per viewport width) |
 | `0x00D714D0` | Split screen HUDs: `[+0xCC+4i]` player HUD, +0x12C power bar, +0x128 info bar → +8 dial → +0x78 quad corners at +0x2C |
 | `0x00B9B388` | Import table: `BinkClose` |
+| `0x00B9B3C4` | Import table: `d3dx9_42.dll!D3DXCreateVolumeTextureFromFileInMemory` (thunk `0x00755D5A`, only direct caller `0x00511546` in `0x00511520`, reached from `0x00511880` for entries that are neither 2D nor cube); wrapped by `DraftTextureFix` |
 | `0x00B9B3DC` | Import table: `d3dx9_42.dll!D3DXCreateTextureFromFileInMemory` (thunk `0x00755D54`, sole caller `0x00511880` from `Crayon2::cTextureDataLoadHandler` `0x005069F0`) |
 | `0x008674F0` | FMOD init: DirectSound, `setSpeakerMode(5POINT1)` |
 

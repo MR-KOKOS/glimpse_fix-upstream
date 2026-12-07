@@ -119,7 +119,8 @@ struct Config {
     char  lobbyName[64];     // players with the same name share a lobby; empty = the public one
     bool  friendsOnly;       // the lobby is open to Steam friends only; a friend's lobby is joined, the name not used
     bool  particleAttach;    // [Graphics] opt-in vehicle particle attachment correction
-    unsigned particleAttachMask;  // [Debug] selected definitions, default 0x7E
+    unsigned particleAttachMask;  // [Debug] selected definitions, default 0x7F
+    bool  draftTextureFix;   // [Graphics] opt-in repair of the slipstream texture VEH_draftlines (draft_texture.cpp)
     unsigned patchMask;      // PATCH_* bits that may be applied (development, to bisect side effects)
 };
 
@@ -176,6 +177,7 @@ void InstallD3DHooks();
 void CheckD3DHooks();     // puts our Present/Reset in front of hooks other modules set later (Steam overlay)  // device log/capture (Log=1), anisotropic filtering
 void InstallParticleAttach();
 void ParticleAttachTick();
+void InstallDraftTextureFix();  // DraftTextureFix=1: rebuild VEH_draftlines from the PC file as D3DX loads it
 void InstallTextureLoadFix();  // TextureLoadFix=1: skip D3DX CPU mipmap synthesis for single-level 2D DDS textures
 // hdr.cpp - HDR=1
 struct IDirect3D9;
