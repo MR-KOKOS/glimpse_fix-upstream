@@ -205,6 +205,12 @@ static void LoadConfig()
     if (g_cfg.textureDetail < 0 || g_cfg.textureDetail > 3) g_cfg.textureDetail = 0;
     g_cfg.decalDetail = IniInt("Graphics", "DecalDetail", 1);
     if (g_cfg.decalDetail < 0 || g_cfg.decalDetail > 2) g_cfg.decalDetail = 1;
+    g_cfg.particleAttach = IniBool("Graphics", "ParticleAttach", false);
+    {
+        char buf[32];
+        IniString("Debug", "ParticleAttachMask", "0x7E", buf, sizeof(buf));
+        g_cfg.particleAttachMask = (unsigned)strtoul(buf, NULL, 0) & 0x7E;
+    }
     g_cfg.glassFix = IniBool("Graphics", "GlassFix", true);
     g_cfg.textureLoadFix = IniBool("Graphics", "TextureLoadFix", true);
     g_cfg.opponentEngines = IniBool("Audio", "OpponentEngines", true);

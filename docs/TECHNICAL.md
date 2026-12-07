@@ -20,6 +20,53 @@ English depots, not the Russian depot: on any other build the DLL leaves all of 
 
 ## What was wrong, and what the fix does
 
+### Vehicle particle attachment (opt-in)
+
+`Graphics.ParticleAttach=1` enables `src/particles.cpp` only for Steam build 385319,
+with `PATCH_PARTICLES` (`0x40000000`). The PC and Xbox 360 definition tables each
+have 29 records of 0x380 bytes, names at +0x2C0. Six named records have PC bytes
+`00 00 00 01` at +0x158 versus Xbox `01 00 00 00`. The PC readers at
+0x7DF900, 0x7DD28C and 0x7B6C36 load the first byte. The fix sets only that byte
+to 1, leaving all other fields and effects untouched. `Debug.ParticleAttachMask`
+selects the six records (see INI documentation) and defaults to 0x7E.
+
+Static executable inspection establishes the lifetime path: constructor 0x7B8A70
+returns before publication to 0xD825E8 at 0x7BB494. Manager +8 points to a header
+with count at +0 and records pointer at +4. Registration 0x7B8720 uses stride
+0x380 and sets manager +0xC to 1. Unregistration 0x7B89C0 clears that flag. The
+unload path destroys the manager and clears the global at 0x7B8237. The existing
+`OnInputFrame` callback invokes the fix on the game thread, both through wrapped
+pads and through the existing input-update fallback. Every tick resolves the
+global anew, so reloads, including address reuse, are checked again. No cached
+allocation or executable hook is introduced by this feature.
+
+Executable signatures cover publication, unload, record iteration, all three
+attachment readers, emission at 0x7BA9E0, and both working-copy byte transfers.
+The update checks the manager vtable and registration flag, count 29,
+writable non-executable record memory, all six exact names, and whether each
+selected field is in its original or corrected state.
+Already-authored `01 00 00 00` fields are accepted without changes. If neither
+wrapped input nor the native-input fallback callback is available, installation
+reports the feature unavailable.
+Identity or layout failures are logged once per condition. Malformed selected
+fields are skipped individually. Access exceptions disable the feature for the process.
+Corrections are logged only on actual writes, for up to 32 loads per process.
+Reads are exception-guarded. Memory protection is queried only when an original
+selected flag needs writing. Corrected racing frames make no memory-query calls.
+The write preserves the fourth byte of the PC field. The checked readers use
+only the first byte.
+
+The byte controls an existing particle-position update branch (for example
+0x7DF97B conditionally adds a three-component displacement). It also reaches the
+emission argument branch at 0x7BA9E0: the three callers of 0x7BA8F0 at 0x7B762A,
+0x7BAAFA and 0x7D0D8A first copy definition +0x10 into a temporary block with
+0x77C260, then into the working block with 0x77F770. Byte copies at 0x77C4D2
+and 0x77FA63 therefore refresh working +0x148 from definition +0x158 before use.
+Emission uses this working byte to select arguments for 0x7DFD50. On Steam
+build 385319, Downtown Central lab runs verified all six loaded definition flags
+and the sampled slide-smoke emission copy across initial load, Restart, and a
+fresh race load. Defaults and the Original game preset keep the feature off.
+
 ### Controllers
 
 The port reads joysticks only through DirectInput and picks a binding preset by USB VID/PID.

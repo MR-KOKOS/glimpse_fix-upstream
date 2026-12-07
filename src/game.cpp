@@ -1320,6 +1320,7 @@ static void LogRaceCars()
 
 void OnInputFrame()
 {
+    ParticleAttachTick();
     LogRaceCars();
     CheckD3DHooks();
     if (g_cfg.steamLan) OnlineFrame();  // before the extras below read their settings
@@ -1584,6 +1585,7 @@ void ApplyGamePatches()
     Log("SplitSecond.exe build recognised (%s)", BuildName());
     const unsigned mask = g_cfg.patchMask;
     if (!PadsWrapped()) HookFrameWithoutPads();
+    InstallParticleAttach();
     if (g_cfg.separateTriggers && (mask & PATCH_TRIGGERS)) PatchTriggerPreset();
     if (mask & PATCH_RUMBLE) HookRumble();
     if ((g_cfg.skipIntro > 0 || g_cfg.cutsceneSkip) && (mask & PATCH_INTRO)) HookIntroSkip();
