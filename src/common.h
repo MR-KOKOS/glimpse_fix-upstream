@@ -71,6 +71,7 @@ struct Config {
     int   textureDetail;     // 0 = full; 1-3 skip that many of the textures' top mip levels
     int   decalDetail;       // car decals in a race: 0 as the game (DXT1), 1 the player's car uncompressed, 2 every car (decals.cpp)
     bool  glassFix;          // car glass: no sun specular from the glass's opacity (G-buffer alpha as on the Xbox, glass.cpp)
+    int   slowMotionFix;     // 60 fps: crash and takedown slow motion at its 30 fps speed (slowmo.cpp)
     bool  textureLoadFix;    // skip D3DX CPU mipmap generation for 2D DDS textures authored without mip levels (diag.cpp)
     bool  raceEndTiming;     // show Continue when the finish card can accept it
     bool  unlockAll;         // all tracks, events, episodes, game modes and vehicles selectable
@@ -228,6 +229,12 @@ void AudioDiagResetState();       // audio thread: clear all system-owned diagno
 // framerate.cpp
 void PatchFrameRate();
 void FramePace();  // after every Present: 60 fps pacing of the main loop
+bool FrameRate60();  // the 60 fps pacing is active
+
+// slowmo.cpp
+void InstallSlowMotionFix();  // SlowMotionFix=1/2: crash and takedown slow motion at 60 fps
+void SlowMotionTweakables(BYTE* on, float* speed);  // photo mode: the slow motion tweakables from before a half step
+bool SlowMotionWholeSteps();  // a slow motion advancing in whole ticks (SlowMotionFix=2) is on
 
 // postfx.cpp
 void PatchMotionBlur();
@@ -267,6 +274,7 @@ void ApplyExplosionShake();  // per input frame: ExplosionShakeOff=1
 bool SinglePlayerRace(); // a race camera runs on a single screen (not paused)
 bool SplitScreenRace();  // a race camera runs in split screen (not paused)
 bool CameraBlocksPad();  // photo mode drives the camera with the pad: the game sees it idle
+bool PhotoHoldsWorld();  // photo mode is on and holds the world still (not a network race)
 bool RaceCameraHooked(); // the race camera updates are hooked, so RaceRunning() can see a race
 bool RaceSceneRunning(); // a crash or takedown camera of the race runs (a car is wrecked): still the race
 DWORD RaceCameraAge();   // ms since the last race camera update (0xFFFFFFFF: none yet)

@@ -26,6 +26,8 @@ static BYTE* const kAiUpdate = (BYTE*)G(0x0051A8B0);
 
 static bool s_active;
 
+bool FrameRate60() { return s_active; }
+
 static bool Matches(DWORD at, const char* hex) { return BytesMatch((const void*)at, hex); }
 
 // waits until the performance counter reaches 'until': high resolution waitable timer, then a short spin
@@ -130,7 +132,7 @@ static void MaxSkill(void* ai)
 static void __fastcall Hook_AiUpdate(void* self, void*, void* a, void* b)
 {
     if (g_cfg.aiBoost && g_cfg.aiBoostChaos && (g_cfg.patchMask & PATCH_AIBOOST)) MaxSkill(self);
-    if (!s_active) {  // 30 fps: every update runs
+    if (!s_active || SlowMotionWholeSteps()) {  // 30 fps, or a slow motion in whole ticks (slowmo.cpp): every update
         s_origAiUpdate(self, a, b);
         if (g_cfg.aiBoost && g_cfg.aiBoostChaos && (g_cfg.patchMask & PATCH_AIBOOST)) MaxSkill(self);
         return;
