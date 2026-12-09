@@ -61,11 +61,11 @@ All buttons and keys can be changed. Every feature in detail: [technical notes](
 
 1. Copy `dinput8.dll`, `SplitSecondPad.ini` and `glimpse_config.exe` into the game folder
    (`...\steamapps\common\SplitSecond`).
-2. Drag `SplitSecond.exe` onto `setlaa.exe` (the large address aware flag for the bigger streaming
-   pool; the original stays as `SplitSecond.exe.orig`). Repeat it after Steam's "Verify integrity".
-   The settings program warns when the flag is missing and sets it after your yes. Without it the game
-   has only 2 GB of memory and can crash in a race at high resolutions, with HDR or with the DLC.
-3. Run `glimpse_config.exe` for the settings.
+2. Run `glimpse_config.exe`. It offers to set the large address aware flag on `SplitSecond.exe` (for
+   the bigger streaming pool; the original stays as `SplitSecond.exe.orig`); say yes. It asks again
+   after Steam's "Verify integrity". Without the flag the game has only 2 GB of memory and can crash in
+   a race at high resolutions, with HDR or with the DLC.
+3. Change the settings there.
 
 Uninstall: delete the three files and rename `SplitSecond.exe.orig` back.
 

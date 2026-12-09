@@ -873,7 +873,10 @@ please reproduce problems without it before reporting them.
 ## Building
 
 `build.bat` with the Visual Studio 2022 Build Tools (x86) builds `build\dinput8.dll`,
-`build\setlaa.exe` and `build\glimpse_config.exe` (`config/glimpse_config.cpp`).
+`build\setlaa.exe` and `build\glimpse_config.exe` (`config/glimpse_config.cpp`). `setlaa.exe` (the
+large address aware flag from the command line or by drag and drop) is no longer shipped since 2.3.1:
+the settings program sets the flag itself, and virus scanners took the small header patcher for
+malware.
 
 ### Research tools
 

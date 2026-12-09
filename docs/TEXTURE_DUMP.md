@@ -14,5 +14,5 @@ archives, then the switch turns itself off and the game closes. Start it again t
 
 This is the first step towards texture packs: a pack needs the original textures to start from.
 Loading replaced textures in the game is the next step and not part of this version. That is also
-why the large address aware flag (`setlaa.exe`) stays: high-resolution textures need address space
+why the large address aware flag (set by `glimpse_config.exe`) stays: high-resolution textures need address space
 on top of the 512 MB streaming pool.

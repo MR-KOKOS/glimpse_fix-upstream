@@ -109,7 +109,7 @@ static Option kOptions[] = {
     { "Graphics", "HudResolution", CHOICE, "3D HUD resolution", "Sharper HUD behind the car (lap, position, power bar). Auto: double size up to 1080p, quadruple above and in split screen. Original size keeps the game's texture but fixes the split-screen text colors. Off leaves the HUD as the game draws it. Steam build 385319 only (not the Russian depot).", "0",
       "0|Auto (recommended);1|Original size;2|Double;4|Quadruple;-1|Off (as the game)" },
     // World
-    { "World", "StreamPoolMB", CHOICE, "Streaming pool", "Memory for the track's textures and props. Bigger keeps them sharp instead of blurry or grey. Needs SplitSecond.exe with the LAA flag (setlaa.exe).", "512", "0|Stock (57 MB);256|256 MB;512|512 MB;768|768 MB" },
+    { "World", "StreamPoolMB", CHOICE, "Streaming pool", "Memory for the track's textures and props. Bigger keeps them sharp instead of blurry or grey. Needs SplitSecond.exe with the LAA flag (this program sets it).", "512", "0|Stock (57 MB);256|256 MB;512|512 MB;768|768 MB" },
     { "World", "LodDistanceScale", RANGE, "Draw distance", "Multiplier for LOD, streaming, particle, debris and power play distances.", "2.0", 0, 0.5, 8, 0.1, 1 },
     { "World", "SplitScreenDetail", BOOL_OPT, "Split screen detail (experimental)", "EXPERIMENTAL: split screen draws with the single player distances for scenery, particles and track lights, and its sun shadow reaches 150 m and stays full strength near the car (the game: 60 m, fading all the way). Costs frame rate. Steam build only.", "0" },
     { "World", "ShadowDistance", RANGE, "Shadow distance", "Multiplier for how far the sun shadows reach (the game: 300 m) at the High and Very High quality levels in single player. Shadows close to the car get a little softer the higher it is.", "2.0", 0, 1, 3, 0.1, 1 },
@@ -876,7 +876,7 @@ static std::string GameDir()
     return slash == std::string::npos ? "." : d.substr(0, slash);
 }
 
-// ---- the large address aware flag of SplitSecond.exe (what setlaa.exe sets; a fresh install or Steam's "Verify
+// ---- the large address aware flag of SplitSecond.exe (a fresh install or Steam's "Verify
 // integrity of game files" takes it away again)
 
 // the exe's file header: false if it cannot be read or is not a 32-bit Windows executable
@@ -906,7 +906,7 @@ static int ExeLargeAddressAware(const std::string& exe)
     return r;
 }
 
-// as setlaa.exe: the untouched file is kept as SplitSecond.exe.orig (an existing .orig stays), then the flag is set in
+// the untouched file is kept as SplitSecond.exe.orig (an existing .orig stays), then the flag is set in
 // the file header. Only that one header field changes; no code. "" when done, else why not.
 static std::string SetLargeAddressAware(const std::string& exe)
 {
@@ -918,8 +918,8 @@ static std::string SetLargeAddressAware(const std::string& exe)
     if (f == INVALID_HANDLE_VALUE) {
         DWORD e = GetLastError();
         return e == ERROR_SHARING_VIOLATION ? "SplitSecond.exe is in use: quit the game first."
-             : e == ERROR_ACCESS_DENIED     ? "Windows does not allow changing SplitSecond.exe here (access denied). Drag "
-                                              "SplitSecond.exe onto setlaa.exe instead, or run this program as administrator."
+             : e == ERROR_ACCESS_DENIED     ? "Windows does not allow changing SplitSecond.exe here (access denied). Run "
+                                              "this program as administrator and try again."
                                             : "SplitSecond.exe could not be opened (error " + std::to_string(e) + ").";
     }
     LONG at;
@@ -949,11 +949,11 @@ static void CheckLargeAddressAware(HWND wnd, bool again = false)
     std::string q = "SplitSecond.exe in\n" + game + "\nis not large address aware: the game has only 2 GB of memory to work "
                     "with. Then the bigger streaming pool stays off, and at high resolutions, with HDR or with the "
                     "converted DLC the game can run out of memory and crash in a race.\n\n"
-                    "A fresh install and Steam's \"Verify integrity of game files\" take the flag away; setlaa.exe sets it.\n\n"
+                    "A fresh install and Steam's \"Verify integrity of game files\" take the flag away; this program sets it again.\n\n"
                     "Set it now? Only that flag in the file header changes, no game code; the original stays as "
                     "SplitSecond.exe.orig.";
     if (MessageBoxA(wnd, q.c_str(), "glimpse_fix", MB_YESNO | MB_ICONWARNING) != IDYES) {
-        Status("SplitSecond.exe is not large address aware (setlaa.exe sets the flag)");
+        Status("SplitSecond.exe is not large address aware (asked again at the next start)");
         return;
     }
     std::string err = SetLargeAddressAware(exe);

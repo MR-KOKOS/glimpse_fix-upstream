@@ -1351,7 +1351,7 @@ static void ShowBanner(DWORD ms)
     if (s_inSession && s_ownPhotoMode)
         strcpy_s(s_bannerLines[s_bannerCount++], "Photo mode: free camera only, the race goes on");
     if (s_warning[0]) strcpy_s(s_bannerLines[s_bannerCount++], s_warning);
-    else if (s_noLaa) strcpy_s(s_bannerLines[s_bannerCount++], "WARNING: SplitSecond.exe without LAA flag - run setlaa.exe, the game may run out of memory");
+    else if (s_noLaa) strcpy_s(s_bannerLines[s_bannerCount++], "WARNING: SplitSecond.exe without LAA flag - run glimpse_config.exe, the game may run out of memory");
     s_bannerUntil = GetTickCount() + ms;
     const char* shownMode = s_inSession ? s_mode : s_lobbyMode;
     _snprintf_s(s_presence, _TRUNCATE, "Lobby %s (%u/8)%s%s", s_lobbyName, (unsigned)players, shownMode[0] ? " - " : "",
@@ -2049,7 +2049,7 @@ void OnlineStart()
     GlobalMemoryStatusEx(&ms);
     s_noLaa = ms.ullTotalVirtual <= 0x80000000ull;
     if (s_noLaa) Log("online: WARNING: no 4 GB address space (SplitSecond.exe without LAA flag); with Steam's libraries "
-                     "loaded as well the game may run out of memory when loading - run setlaa.exe on SplitSecond.exe");
+                     "loaded as well the game may run out of memory when loading - run glimpse_config.exe to set the flag");
 
     s_origIoctl = (WSAIoctl_t)*ioctlSlot;
     void* hook = (void*)Hook_WSAIoctl;

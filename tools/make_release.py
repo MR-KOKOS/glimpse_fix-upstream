@@ -5,7 +5,7 @@
 #
 # 1. runs build.bat (--no-build: takes build\ as it is)
 # 2. puts together <out>\v<version digits>\ (default <repo>\dist) and zips it to <out>\glimpse_fix-v<version>.zip:
-#      dinput8.dll, glimpse_config.exe, setlaa.exe   build\
+#      dinput8.dll, glimpse_config.exe                build\
 #      SplitSecondPad.ini                            the template in the repository
 #      README.txt                                    --readme (the release notes, written by hand as before); without
 #                                                    it a short stub (test builds)
@@ -59,7 +59,7 @@ SKIP_DIRS = {'__pycache__', 'ghidra', 'xex', 'ppc'}
 XEX_KEY_SHA256 = 'a0bd3f5f56adf2b0238a2702c0c0cd8548fb34b3dc19345943dc011010723fe4'
 # (zip path, repo path); None = optional
 TOP = (('dinput8.dll', 'build/dinput8.dll'), ('glimpse_config.exe', 'build/glimpse_config.exe'),
-       ('setlaa.exe', 'build/setlaa.exe'), ('SplitSecondPad.ini', 'SplitSecondPad.ini'), ('LICENSE', 'LICENSE'),
+       ('SplitSecondPad.ini', 'SplitSecondPad.ini'), ('LICENSE', 'LICENSE'),
        ('LICENSE-SMAA.txt', 'third_party/smaa/LICENSE.txt'), ('THIRD_PARTY.txt', 'THIRD_PARTY.txt'),
        (TOOLS_DIR + '/docs/INI.md', 'docs/INI.md'))
 DATA_EXT = ('.ark', '.pkl', '.fsb', '.fev', '.bik', '.json', '.exe', '.dll', '.xex', '.xexp', '.bin', '.dds', '.wav')
