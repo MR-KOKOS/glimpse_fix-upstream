@@ -118,6 +118,9 @@ struct Config {
     bool  steamLan;          // the game's LAN mode over Steam (lobby, relayed P2P), PROTOTYPE
     char  lobbyName[64];     // players with the same name share a lobby; empty = the public one
     bool  friendsOnly;       // the lobby is open to Steam friends only; a friend's lobby is joined, the name not used
+    bool  particleAttach;    // [Graphics] opt-in vehicle particle attachment correction
+    unsigned particleAttachMask;  // [Debug] selected definitions, default 0x7F
+    bool  draftTextureFix;   // [Graphics] opt-in repair of the slipstream texture VEH_draftlines (draft_texture.cpp)
     unsigned patchMask;      // PATCH_* bits that may be applied (development, to bisect side effects)
 };
 
@@ -130,6 +133,7 @@ enum PatchBits {
     PATCH_ONLINE = 0x400000, PATCH_RACEEND = 0x800000, PATCH_LAPS = 0x1000000,
     PATCH_POWERPLAY_FLANGER = 0x2000000, PATCH_HUD = 0x4000000, PATCH_TEXLOAD = 0x8000000,
     PATCH_DLC_RECORDS = 0x10000000, PATCH_SPLITDETAIL = 0x20000000,
+    PATCH_PARTICLES = 0x40000000,
     PATCH_ALL = 0xFFFFFFFF
 };
 
@@ -171,6 +175,9 @@ void RefreshPadSlots();
 // diag.cpp
 void InstallD3DHooks();
 void CheckD3DHooks();     // puts our Present/Reset in front of hooks other modules set later (Steam overlay)  // device log/capture (Log=1), anisotropic filtering
+void InstallParticleAttach();
+void ParticleAttachTick();
+void InstallDraftTextureFix();  // DraftTextureFix=1: rebuild VEH_draftlines from the PC file as D3DX loads it
 void InstallTextureLoadFix();  // TextureLoadFix=1: skip D3DX CPU mipmap synthesis for single-level 2D DDS textures
 // hdr.cpp - HDR=1
 struct IDirect3D9;
