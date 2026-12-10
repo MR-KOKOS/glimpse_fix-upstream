@@ -19,6 +19,7 @@ struct Config {
     bool  menuRepeat;        // a held D-pad repeats in menus (outside a race), as repeated presses
     int   menuRepeatDelay;   // ms before the first repeat
     int   menuRepeatRate;    // ms between repeats
+    bool  keyboardHookFix;   // the game's desktop-wide keyboard hook left out (game.cpp, Steam build)
     GlyphStyle glyphs;
     bool  log;
     bool  dumpTextures;      // [Debug] DumpTextures: write the game's textures as DDS files at the next start, then quit
@@ -292,6 +293,7 @@ bool MapEmbedded(DWORD value, DWORD* mapped);  // value is a table address: its 
 bool BytesMatch(const void* at, const char* hex);     // hex string, no spaces; embedded addresses are mapped
 bool CodeMatches(const void* at, const void* expected, size_t len);  // the same with raw bytes
 void WriteMemory(void* at, const void* src, size_t len);
+void SkipGameKeyHook();  // DllMain: a stand-in handle keeps the game from installing its desktop keyboard hook
 // the vtable's RTTI complete object locator (vt[-1]) is col and names the class name (".?AV...@@");
 // reads unguarded: call it inside __try
 bool ClassIs(void** vt, DWORD col, const char* name);

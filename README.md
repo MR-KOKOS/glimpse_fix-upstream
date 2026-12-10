@@ -33,6 +33,8 @@ that adds what the port never had, with a settings program instead of hand-editi
 * **Ultrawide** and **HDR output** (paper white and highlights up to the display's peak).
 * **Skippable cutscenes:** press twice to skip the season's movies and the end sequence; the boot
   movies end on the first press.
+* **Other programs' shortcuts:** the game's desktop keyboard hook is not installed by default.
+  This keeps shortcuts in apps such as hotkey tools and tiling window managers working while the game runs.
 * **Season with everything unlocked:** with *Everything unlocked* the season moves on after an
   episode instead of hanging on a black movie.
 
@@ -145,7 +147,8 @@ Bug reports: `Log=1` (settings program, *Debug*), then attach `SplitSecondPad.lo
 
 * [Back on Air](https://github.com/xenophobentx/back-on-air) by xenophobentx gave the ideas for the
   opponent engine fix, the opponent car detail and the longer shadow distance; worked out and written
-  independently here, no code taken.
+  independently here, no code taken. It also found the game's desktop keyboard hook, which is left out
+  here too.
 * MR-KOKOS: the full ultrawide mode, the console sound (opponent engines per car, ducking, sound
   placement, bank fix), the lap choice, the quicker finish card, the sharp HUD, the texture load
   stutter fix, the Power Play flanger, the season fix with everything unlocked, the DLC personal bests,

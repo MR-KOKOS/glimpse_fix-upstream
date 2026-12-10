@@ -671,6 +671,37 @@ again to skip" for 3 seconds; a second press within that time moves the movie to
 the game's player ends it as if it had played through. A press held when the movie starts does not
 count.
 
+### The game's desktop keyboard hook
+
+At start `WinMain` (`0xA172B0`) calls `0xA18790`, which installs
+`SetWindowsHookExA(WH_KEYBOARD_LL, 0xA18700, hInstance, 0)` through the import slot `0xB9B2B8` and
+keeps the handle in `0xD984D4`. Nothing unhooks it. The procedure `0xA18700` returns 1 (eaten, with
+`MessageBeep(0)` on key down) for the Windows keys, Tab with Alt, Esc with Alt and Esc with Ctrl
+(`GetAsyncKeyState(VK_CONTROL)`). It does not check which window is in front, so when it runs it blocks
+them in every program. Every other key goes to `CallNextHookEx`. Nothing else reads the handle, and the procedure
+stores nothing, so the game gets no input from it.
+
+On Windows 11 build 26300, a lab probe installed its keyboard hook before the game and stopped
+receiving taps once the game registered its hook. The first affected tap took about 340 ms to return.
+Later taps returned promptly from `SendInput` and still missed the probe. The Windows key and Alt+Tab
+still worked, so on that system the procedure did not get to eat them either. This can affect apps that implement global shortcuts through a low-level hook.
+
+The installer starts with `cmp dword [0xD984D4], 0` / `jne`: when the handle word is already non-zero it
+returns -2 without calling `SetWindowsHookExA`, and `WinMain` ignores the result. `KeyboardHookFix=1`
+(the default) uses that check. In `DllMain`, before any game code runs, it puts a stand-in value (the
+address of a byte in Glimpse, never a real hook handle) into the word, so the game never installs the
+hook. The word lies in the zero-filled tail of `.data`, past the file's raw data (which ends at
+`0xD65000`), so the protection's loader writes nothing over it. Nothing in the import table or the game
+code is written, and nothing waits on a thread. The game code is still encrypted in `DllMain`, so that
+write is gated on data readable then: the Steam build, the word being zero, the import slots
+`0xB9B2B4`-`0xB9B2C3` still holding their name offsets from the file (the protection fills them about
+0.9 s later) and the name `SetWindowsHookExA` at `0xCF2DFC`. When the game creates DirectInput, Glimpse
+checks the installer and procedure bytes. If they differ, or the build is not recognised, it clears the
+stand-in (after the fact: the hook is not installed in that start). If the game installed its hook anyway,
+it is removed there with `UnhookWindowsHookEx`. Back on Air 1.0.6 (MIT)
+identified the hook first and redirects the `SetWindowsHookExA` import once the protection has
+finished filling the import table.
+
 ### Post-race Continue timing
 
 On the post-race finish card (`cRaceEnd`, `UI/InGame/RaceEnd.gfx`), `cRaceEnd::Update` (`0x8088C0`,
@@ -1055,6 +1086,7 @@ the Russian build's place from `src/build_ru.inc`.
 | `0x00BB3678`, `0x00BB39B8` | vtable slots of the bloom/tone mapping pass `0x492F50` (parameters: +0x38 bloom add, +0x3C/+0x40 bright pass, +0x58 add curve, +0x20 exposure) and the particle flare pass `0x496C60` |
 | `0x00D10A3C`, `0x00D37D08` | "PostProcess/SSLensFlare/z; Enable", "LensFlare/Config/a; Enable" |
 | `0x00B9B39C`, `0x00B9B3B0`, `0x00B9B380` | Import table: `BinkOpen`, `BinkWait`, `BinkDoFrame` (boot movies: `data/movies/bootup`) |
+| `0x00A18790`, `0x00A18700`, `0x00D984D4` | The game's desktop keyboard hook: installer (called first in `WinMain` `0xA172B0`), `WH_KEYBOARD_LL` procedure, its handle |
 | `0x01E0266A` | SecuROM VM context table (10 entries, +0x24 = `0x66666666` while in use) |
 | `0x00A15BF0` | Dictionary lookup, key → UTF-8 text |
 | `0x00C5AE64`, `0x00C5B1F0` | vtable slots of the chase `0xA89240` and bumper `0xA8D9A0` camera update (camera state: +0x14 axes, FOV) |
