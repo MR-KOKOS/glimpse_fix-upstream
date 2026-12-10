@@ -373,11 +373,9 @@ static int GameLaps(const char* track)
     return n >= 1 && n <= 64 ? n : 3;  // no line: the tweakable's own value
 }
 
-// the highlighted track's own lap count, 0 = not known (read once per track)
-static int DefaultLaps()
+// a track's own lap count ("<location>_<subtrack>"), 0 = not known (read once per track)
+static int TrackDefaultLaps(const char* t)
 {
-    if (!s_track[0]) return 0;
-    const char* t = TrackKey(s_track);
     static struct { char track[48]; int laps; } cache[64];
     static int cached;
     for (int i = 0; i < cached; i++)
@@ -390,6 +388,12 @@ static int DefaultLaps()
     if (n) Log("lap choice: %s is %d laps in the game's data", t, n);
     else Log("lap choice: %s: no lap count in the game's data, shown as ?", t);
     return n;
+}
+
+// the highlighted track's own lap count, 0 = not known
+static int DefaultLaps()
+{
+    return s_track[0] ? TrackDefaultLaps(TrackKey(s_track)) : 0;
 }
 
 // ---- the label
@@ -751,6 +755,7 @@ static void NextLaps()
     s_lapsUnsaved = true;
     SaveLaps(200);
     Relabel();
+    CustomBestsLapsChanged(s_screen);  // the track card's best for the new laps
     if (g_cfg.laps) Log("lap choice: %d laps", g_cfg.laps);
     else Log("lap choice: the game's laps (%d)", def);
 }
@@ -809,6 +814,22 @@ static bool QuickPlayInputReady()
 bool LapMenuInstalled()
 {
     return s_installed;
+}
+
+// custom_bests.cpp: the laps the lap choice gave this offline setup (0 = the game's laps, or another setup)
+int LapMenuChangedLaps(const BYTE* setup)
+{
+    return s_raceHooks && setup && setup == s_changedSetup && !s_changedNetwork && RaceSetupMatches(setup) ? s_changedLaps : 0;
+}
+
+// custom_bests.cpp, on Quick Play Race's track select: the laps a race on this track ("<location>_<subtrack>") gets
+// from the lap choice now (0 = the game's); def: the track's own count (0 = not known)
+int LapMenuTrackLaps(const char* track, int* def)
+{
+    *def = 0;
+    if (!s_installed || !s_fileApi || !RaceMode() || !track) return 0;
+    *def = TrackDefaultLaps(track);
+    return g_cfg.laps && *def && g_cfg.laps != *def ? g_cfg.laps : 0;
 }
 
 bool LapRaceHooksInstalled()

@@ -280,6 +280,7 @@ static void LoadConfig()
     if (g_cfg.laps < 0 || g_cfg.laps > 16) g_cfg.laps = g_cfg.laps > 16 ? 16 : 0;  // 10 and up: the HUD shows one digit
     if (g_cfg.laps < 0 || g_cfg.laps > 16) g_cfg.laps = 0;
     g_cfg.lapSelect = IniBool("Gameplay", "LapSelect", false);
+    g_cfg.customBests = IniBool("Gameplay", "CustomBests", false);
     g_cfg.bonusContent = IniBool("Gameplay", "BonusContent", false);
     g_cfg.unlockDecals = IniInt("Gameplay", "UnlockDecals", 0);
     g_cfg.wreckTime = IniFloat("Gameplay", "WreckTime", 0.0f, 0.0f, 120.0f);
@@ -390,6 +391,7 @@ extern "C" HRESULT WINAPI Proxy_DirectInput8Create(HINSTANCE inst, DWORD version
         DlcInstallModes();  // [DLC] Modes: same moment as DlcRegisterTracks, checks build and overlay itself
         DlcInstallPickups();  // [DLC] Pickups / DeadlineBonus: the same, checks build and overlay itself
         DlcInstallRecords();
+        InstallCustomBests();  // after the lap choice and the DLC boards: its results hook wraps theirs
         DlcInstallCars();   // [DLC] Cars: the same, checks build, UnlockAll and overlay itself
     }
     if (riid == IID_IDirectInput8A && PadsWrapped())

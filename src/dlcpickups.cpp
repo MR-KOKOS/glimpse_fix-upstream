@@ -149,6 +149,7 @@ static volatile bool s_deadline;   // the race is Deadline (with or without boxe
 static float s_bonusWritten = -1;  // DeadlineBonus: the Initial Countdown value written last
 static char s_bonusRace[96];       // and the race it was written for ("<track>/<sub>")
 static bool s_bonusOldPackLogged;
+static bool s_oldPackSeen;         // a Deadline start time above 100 s that is not ours: a pack with the 50 s built in
 static bool s_resultCode;          // the code DeadlineResult relies on is as expected (checked once)
 static bool s_result;              // this race: Deadline on one screen, offline
 static bool s_timedOut;            // the clock ran out in this race
@@ -778,6 +779,7 @@ static void __fastcall Hook_RaceEndEnter(void* self, void*)
     // the time text as the time left. self is cRaceEnd + 4 (this vtable's COL offset): the game's enter goes back to
     // the object with lea edi, [esi-4] (0x808622), and 0x807730 / 0x8082D0 use +0x808 and +0x814 from there
     DlcRecordsRaceEnd((BYTE*)self - 4);
+    CustomBestsRaceEnd((BYTE*)self - 4);  // after the DLC board: a race kept there is not one of its
     RivalsRaceEnd((BYTE*)self - 4);
     s_origRaceEndEnter(self);
 }
@@ -788,6 +790,33 @@ bool DeadlineRecordRules(const BYTE* setup, int countdown)
     float start = 0.0f;
     return s_active && s_lapsHooked && !s_timedOut && Ptr(Resources(), 0x14) == setup &&
            DeadlineResultsNow(&start) && start == (float)countdown;
+}
+
+// custom_bests.cpp: DeadlineBonus in whole seconds as a Deadline race gets it now, -1 when no Deadline race keeps a
+// custom best (Pickups=1: only the original rules, on the DLC board; the countdown or race end code is not hooked; or
+// a race showed a pack with extra seconds built in, whose start times are not the Xbox's plus the bonus: from then on)
+int DeadlineBonusSeconds()
+{
+    if (!s_hooked || !s_resultCode || g_cfg.dlcPickups || s_oldPackSeen) return -1;
+    return BonusWanted() ? (int)floorf(g_cfg.deadlineBonus + 0.5f) : 0;
+}
+
+bool IsDeadlineMode(const char* name)
+{
+    __try {
+        return name && IsDeadlineName(name);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// custom_bests.cpp: the active race is this setup's Deadline without boxes, finished (not run out of time), and its
+// clock started from start seconds
+bool DeadlineCustomRules(const BYTE* setup, int start)
+{
+    float s = 0.0f;
+    return DeadlineBonusSeconds() >= 0 && !s_active && s_result && !s_timedOut && Ptr(Resources(), 0x14) == setup &&
+           DeadlineResultsNow(&s) && s == (float)start;
 }
 
 // a finished Deadline race on one screen, offline, with the Time Trial kind: the results show the time left of
@@ -1212,6 +1241,7 @@ static void __fastcall Hook_CountdownUpdate(void* self, void*, float dt)
         if (state == 6) {
             s_startValue = out[2];
             if (prev != 6 && s_active && s_lapsHooked) DlcRecordsDeadlineHud(res, s_startValue);
+            else if (prev != 6 && s_result && !g_cfg.dlcPickups) CustomBestsDeadlineHud(res, s_startValue);
             if (s_active) InterlockedIncrement(&s_cdSeq);
             if (s_active && s_frozen > 0.0f && ((const BYTE*)out)[4]) {
                 if (out[3] < before) out[3] = before;  // the clock does not run this frame (Xbox: dt = 0)
@@ -1235,6 +1265,11 @@ static void __fastcall Hook_CountdownUpdate(void* self, void*, float dt)
 static void __fastcall Hook_CountdownReset(void* self, void*, DWORD arg)
 {
     if (BonusWanted() && ModeIsDeadline(Resources())) ApplyBonus(NULL);  // before the reset copies the value
+    if (!s_oldPackSeen && ModeIsDeadline(Resources()) && *kInitialCountdown > 100.0f && *kInitialCountdown != s_bonusWritten) {
+        s_oldPackSeen = true;  // custom bests are keyed by the bonus on the Xbox times: none for such a pack
+        Log("DLC modes: Deadline start time %.1f s comes from the pack (built with extra seconds): no custom bests",
+            *kInitialCountdown);
+    }
     s_origReset(self, arg);
     BYTE* player = NULL;
     if (IsPlayer1Countdown(self, &player)) {
