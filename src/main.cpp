@@ -173,6 +173,7 @@ static void LoadConfig()
     g_cfg.menuRepeatRate = IniInt("Controller", "MenuRepeatRate", 160);
     if (g_cfg.menuRepeatRate < 80) g_cfg.menuRepeatRate = 80;  // the D-pad is held this long between two releases
     if (g_cfg.menuRepeatRate > 1000) g_cfg.menuRepeatRate = 1000;
+    g_cfg.keyboardHookFix = IniBool("Controller", "KeyboardHookFix", true);
     char glyphs[32];
     IniString("Controller", "ButtonGlyphs", "xbox", glyphs, sizeof(glyphs));
     if (!_stricmp(glyphs, "playstation") || !_stricmp(glyphs, "ps"))
@@ -439,6 +440,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
         FixOpponentEngineBanks();  // plain data in the exe file, read when the audio system starts
         FixReverbPresets();        // fmod_event.dll is mapped already (an import of the exe)
         FixGameDspEffects();       // .rdata, read when the game builds its audio groups and voices
+        SkipGameKeyHook();         // .data word the game's WinMain checks before installing its keyboard hook
         if ((g_cfg.log || g_cfg.anisotropy > 1 || g_cfg.frameRate == 60 || g_cfg.hdr || g_cfg.ultrawideFix == 2 ||
              g_cfg.dumpTextures || g_cfg.cutsceneSkip || g_cfg.smaa || g_cfg.textureDetail > 0 || g_cfg.decalDetail > 0 || g_cfg.qualityCap < 3 ||
              g_cfg.shadowResolution > 1 || (g_cfg.hudResolution >= 0 && (g_cfg.patchMask & PATCH_HUD)) ||

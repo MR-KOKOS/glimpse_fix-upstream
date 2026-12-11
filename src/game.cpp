@@ -722,6 +722,99 @@ static void HookRumble()
     Log("rumble hooked");
 }
 
+// ---------------------------------------------------------------- the game's desktop keyboard hook
+
+// WinMain (0xA172B0) first calls 0xA18790, which installs a low-level keyboard hook for the whole desktop:
+// SetWindowsHookExA(WH_KEYBOARD_LL, 0xA18700, hInstance, 0) through the import slot 0xB9B2B8, the handle kept in
+// 0xD984D4 and never unhooked. The procedure eats the Windows keys, Alt+Tab, Alt+Esc and Ctrl+Esc for every program
+// (with a beep), without checking that the game is in front, and passes every other key on. It gives the game no
+// input. Back on Air 1.0.6 (MIT, github.com/xenophobentx/back-on-air) found the hook and leaves it out too.
+// The installer starts with "cmp dword [0xD984D4], 0 / jne": a non-zero word means "already installed" and
+// SetWindowsHookExA is never called (it returns -2, which WinMain ignores). DllMain, which runs before any game
+// code, puts a stand-in there (the address of a byte of ours, never a real hook handle; nothing passes it to Windows,
+// because the procedure that would call CallNextHookEx with it is never registered). The word sits in the
+// zero-filled tail of .data, beyond the file's raw data (0xCF5000 + 0x70000), so the protection's loader has nothing
+// to unpack over it. Nothing in the import table or the game code is written, and no thread waits for anything.
+// The game code is still encrypted in DllMain, so the write is gated on data that is readable then: the four import
+// slots the installer and the procedure use still hold the offsets of their names as in the file (the protection
+// fills them about 0.9 s later), and the name of the one the installer calls is SetWindowsHookExA. Once the code is
+// readable (ApplyGamePatches), the installer and procedure bytes are checked too. If the game installed its hook
+// anyway, it is removed there.
+static HHOOK* const kGameKeyHook = (HHOOK*)0x00D984D4;
+static const DWORD kGameKeyHookProc = 0x00A18700;
+static char s_gameKeyHookStandIn;
+static bool s_gameKeyHookStandInWritten;  // set only by SkipGameKeyHook; nothing else touches 0xD984D4 otherwise
+static HHOOK GameKeyHookStandIn() { return (HHOOK)&s_gameKeyHookStandIn; }
+
+static bool GameKeyHookBuild()
+{
+    return CurrentBuild() == BUILD_STEAM && GetModuleHandleA(NULL) == (HMODULE)0x00400000;
+}
+
+static bool GameKeyHookCodeMatches()
+{
+    return BytesMatch((void*)0x00A18790, "833DD484D9000075238B4424046A0050680087A1006A0DFF15B8B2B900A3D484D900") &&
+        BytesMatch((void*)kGameKeyHookProc, "568B742410578B7C240C85FF755D6A11FF15BCB2B900");
+}
+
+void SkipGameKeyHook()
+{
+    if (!g_cfg.keyboardHookFix) return;
+    if (!GameKeyHookBuild()) {
+        Log("keyboard hook: only on the Steam build 385319 (not the Russian depot), the game's hook left as is");
+        return;
+    }
+    // CallNextHookEx, SetWindowsHookExA, GetAsyncKeyState, MessageBeep: hint/name offsets, not yet resolved
+    if (!BytesMatch((void*)0x00B9B2B4, "C62D8F00FA2D8F00E62D8F00D82D8F00") ||
+        !BytesMatch((void*)0x00CF2DFC, "53657457696E646F7773486F6F6B45784100")) {
+        Log("keyboard hook: import slots not as in the file at startup, the hook is removed later instead");
+        return;
+    }
+    MEMORY_BASIC_INFORMATION mbi;
+    const DWORD writable = PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    if (!VirtualQuery(kGameKeyHook, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT || !(mbi.Protect & writable) ||
+        (mbi.Protect & PAGE_GUARD)) {
+        Log("keyboard hook: handle word not writable at startup, the hook is removed later instead");
+        return;
+    }
+    void* prev = InterlockedCompareExchangePointer((void* volatile*)kGameKeyHook, GameKeyHookStandIn(), NULL);
+    s_gameKeyHookStandInWritten = prev == NULL;
+    if (prev) Log("keyboard hook: handle word already %p at startup, the hook is removed later instead", prev);
+}
+
+// The installer has run by then, so this cannot bring the hook back; it only clears our value from the game's word.
+static void TakeBackGameKeyHookStandIn(const char* why)
+{
+    if (!s_gameKeyHookStandInWritten) return;  // never write the word on a build where we did not write it first
+    s_gameKeyHookStandInWritten = false;
+    if (InterlockedCompareExchangePointer((void* volatile*)kGameKeyHook, NULL, GameKeyHookStandIn()) ==
+        GameKeyHookStandIn())
+        Log("keyboard hook: %s, stand-in cleared (the game's hook was not installed)", why);
+}
+
+static void CheckGameKeyHook()
+{
+    if (!GameKeyHookBuild()) return;  // SkipGameKeyHook logged why at startup
+    if (!GameKeyHookCodeMatches()) {
+        TakeBackGameKeyHookStandIn("installer code not as expected");
+        Log("keyboard hook: installer code not as expected, the game's hook left as is");
+        return;
+    }
+    HHOOK h = *kGameKeyHook;
+    if (h == GameKeyHookStandIn()) {
+        Log("keyboard hook: the game's desktop-wide keyboard hook was never installed");
+        return;
+    }
+    if (!h) {
+        Log("keyboard hook: not installed yet, left alone");
+        return;
+    }
+    if (UnhookWindowsHookEx(h))
+        Log("keyboard hook: the game's desktop-wide keyboard hook removed (handle %p)", (void*)h);
+    else
+        Log("keyboard hook: could not remove handle %p (error %lu)", (void*)h, GetLastError());
+}
+
 // ---------------------------------------------------------------- intro and cutscene skip
 
 // The boot movies (data/movies/bootup: publisher logo, intro) are played with Bink through the import
@@ -1575,6 +1668,7 @@ void ApplyGamePatches()
 {
     if (CurrentBuild() == BUILD_UNKNOWN || !BytesMatch((void*)G(0x0040F0F0), "5355568BB16CCF0000")) {
         Log("unknown SplitSecond.exe build, no patches applied");
+        if (g_cfg.keyboardHookFix) TakeBackGameKeyHookStandIn("unknown build");
         return;
     }
     if (!BuildMapComplete()) {
@@ -1588,6 +1682,7 @@ void ApplyGamePatches()
     InstallParticleAttach();
     if (g_cfg.separateTriggers && (mask & PATCH_TRIGGERS)) PatchTriggerPreset();
     if (mask & PATCH_RUMBLE) HookRumble();
+    if (g_cfg.keyboardHookFix) CheckGameKeyHook();
     if ((g_cfg.skipIntro > 0 || g_cfg.cutsceneSkip) && (mask & PATCH_INTRO)) HookIntroSkip();
     if (mask & PATCH_PROMPTBAR) CheckPromptBar();
     if (g_cfg.glyphs != GLYPHS_KEYBOARD && (mask & PATCH_TITLETEXT)) CheckTitleText();
