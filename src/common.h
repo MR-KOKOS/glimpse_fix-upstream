@@ -78,6 +78,7 @@ struct Config {
     bool  unlockAll;         // all tracks, events, episodes, game modes and vehicles selectable
     int   laps;              // laps per race, 0 = as the game
     bool  lapSelect;         // the track select's difficulty button picks the laps
+    bool  customBests;       // personal bests for changed laps and pickup-free Deadline, in a file next to the profile
     int   sessionLaps;       // SteamLAN: the session's laps for Race (the host's, online.cpp), 0 = as the game
     bool  uiLog;             // research: the game's calls into its Scaleform menus ([Debug] UiLog, with Log=1)
     bool  hudFontCache;      // research: HudResolution's font cache upgrade ([Debug] HudFontCache, default 0: it crashes)
@@ -135,7 +136,7 @@ enum PatchBits {
     PATCH_ONLINE = 0x400000, PATCH_RACEEND = 0x800000, PATCH_LAPS = 0x1000000,
     PATCH_POWERPLAY_FLANGER = 0x2000000, PATCH_HUD = 0x4000000, PATCH_TEXLOAD = 0x8000000,
     PATCH_DLC_RECORDS = 0x10000000, PATCH_SPLITDETAIL = 0x20000000,
-    PATCH_PARTICLES = 0x40000000,
+    PATCH_PARTICLES = 0x40000000, PATCH_CUSTOM_BESTS = 0x80000000,
     PATCH_ALL = 0xFFFFFFFF
 };
 
@@ -376,7 +377,19 @@ bool DlcTrackBestArgs(void* movie, const char* path, const GFxValue* args, unsig
 void DlcRecordsRaceStart();
 void DlcRecordsRaceEnd(BYTE* card);
 void DlcRecordsDeadlineHud(const BYTE* resources, float start);
-bool InstallDlcRaceEnd();  // shared by Deadline's result presentation and DLC personal bests
+bool InstallDlcRaceEnd();  // shared by Deadline's result presentation, DLC and custom personal bests
+bool DlcRecordsCovers(const char* track, const char* sub, const char* mode);  // a DLC board keeps this one's best
+int DeadlineBonusSeconds();  // DeadlineBonus as Deadline gets it now, -1 = no custom Deadline bests (Pickups=1 ...)
+bool IsDeadlineMode(const char* name);  // a race setup's mode name is Deadline's
+bool DeadlineCustomRules(const BYTE* setup, int start);  // finished pickup-free Deadline of setup that started at start s
+// custom_bests.cpp - [Gameplay] CustomBests=1: bests for changed laps and pickup-free Deadline (GlimpsePB-<profile>.sav)
+void InstallCustomBests();  // after DlcInstallRecords
+void CustomBestsRaceEnd(BYTE* card);  // cRaceEnd's enter, after DlcRecordsRaceEnd
+bool CustomBestsInvokeArgs(void* movie, const char* path, const GFxValue* args, unsigned count, GFxValue* out);
+void CustomBestsUpdateTrack(QpItemUpdate_t original, void* self, DWORD index, DWORD selected, DWORD widget);
+bool CustomBestsTrackArgs(void* movie, const char* path, const GFxValue* args, unsigned count, GFxValue* out);
+void CustomBestsLapsChanged(const BYTE* screen);  // lap_menu.cpp: the laps changed on this track select
+void CustomBestsDeadlineHud(const BYTE* resources, float start);
 bool DeadlineRecordRules(const BYTE* setup, int countdown);
 bool DeadlineRowShowsTimeLeft(const BYTE* time);
 void DlcInstallPickups();  // right after DlcInstallModes
@@ -414,6 +427,8 @@ bool OnlineMenuHookInstalled();
 void* OnlineInvokeHook();       // online.cpp's Invoke wrapper while it holds the slot, else NULL
 bool LapRaceHooksInstalled();   // lap_menu.cpp wraps cLaps::Reset and cRaceResults::Update (slot 3)
 int HostLaps();                 // the laps this player offers as a SteamLAN host (0 = the game's)
+int LapMenuChangedLaps(const BYTE* setup);    // the laps the lap choice gave this offline setup, 0 = the game's
+int LapMenuTrackLaps(const char* track, int* def);  // the laps the lap choice gives this track now, 0 = the game's
 void RemoveLapMenuHook();         // the game's Scaleform Invoke / SetVariable calls (lap choice; UiLog=1: logged)
 bool MenuHookInstalled();       // the Scaleform slots are ours
 bool UiSetText(void* movie, const char* path, const char* text);  // SetVariable past the hook

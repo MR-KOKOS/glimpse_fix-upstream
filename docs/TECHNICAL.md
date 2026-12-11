@@ -1244,3 +1244,67 @@ by SteamLAN) supplies the text and visibility arguments for the same movie's
 `PlaySelectedAnim` at 0x486225. The update is synchronous through 0x536AC0.
 Deadline uses the original countdown and requires the original pickup data.
 The menu issues no record writes and uses the game's personal-best label.
+
+## Personal bests for changed rules (Steam build 385319)
+
+`[Gameplay] CustomBests=1` (`src/custom_bests.cpp`, PatchMask bit 0x80000000) keeps the
+bests the game has no board for: Quick Play Race with laps picked by LapSelect, Quarry
+Race at its own laps while no native or DLC board holds it, and Deadline without pickups.
+The key is the layout (`<track>_<sub>` from setup +0xE0 and +0x1E0, one of the twelve
+Race and Deadline layouts) and the rule: the laps the race ran (cLaps output +0xC, which
+must equal the laps LapSelect gave that setup), or DeadlineBonus in whole seconds. A
+Deadline run qualifies only with Pickups=0, a finished race that did not run out of time,
+and a start value equal to the Xbox start time plus that bonus. A pack built with the 50 s
+in its start times (a countdown reset with a start above 100 s that DeadlineBonus did not
+write) turns Deadline's custom bests off for the session, on the track card too. Only the first
+Deadline countdown of the session shows such a pack, so before it the track card can still show a
+Deadline best kept with another pack.
+Quarry's own laps on the track card come from the lap choice's reading of the track data,
+or without LapSelect from Onslaught's three laps. Single viewport, offline, Quick Play only (career +8 clear,
+setup kinds 6 and 7 and +0x9B2 excluded).
+
+The bests never touch the profile. A changed-lap race keeps LapSelect's results key
+substitution, Deadline keys are not in the PC catalogue, and the DLC board keeps only the
+original pickup rules, so no native or online board receives them. They live in
+`GlimpsePB-<stem>.sav` in the save folder. `<stem>` is the profile file's: 0x41CDE0
+hex-encodes the name at `[0xD64E20]+0x7CC` into 0xD67558 and appends `.sav`, the file is
+`_<stem>.sav`, and 0x41CED0 decodes a listed name from its second character. Steam
+Auto-Cloud syncs `*.sav` in that folder. The game lists profiles with `*_*.sav` (0xD75A14),
+which a name without an underscore never matches (long or 8.3 name). Only plain ASCII
+names are handled: 0x5305E0 decodes UTF-8 before the hex, so other names would not match
+the game's file. Format and checks: `src/custom_bests_store.h` (versioned header, owner
+stem, CRC-32, sorted records). A new best rereads the file, merges its bests into what is there
+(another session's or Steam Cloud's), and rewrites the whole file through
+`GlimpsePB-<stem>.tmp`, flushed and moved over the old file. A result joins the waiting
+list below before the write, and leaves it only once the write holds it. The checksum is checked before the version, so a damaged
+file is not taken for a newer one. The reread, merge and replace hold a named mutex
+(`Local\GlimpsePB-<stem>`), so two game processes in the same Windows session do not drop each
+other's bests (a writer outside the mutex still can). A damaged file, or one naming another
+stem, is copied to `.bad` at the next write and then replaced, so `.sav` never goes missing. A
+newer version's file, or one above 4 MB, is left alone, its bests are not shown, and it is
+checked again at each later write. Results not yet on disk wait in one session list per
+profile stem, which holds only the twelve layouts' keys and never fills. An entry is dropped
+only after a write whose merged table holds all of it. A write fails while the file's table
+(up to 8,192 records) has no room for one of them. Each later result of that profile tries
+again, and so does a return to it once its profile file is there; a profile that never became
+ready is not written. A result enters the list whole or not at all: out of memory at that point
+loses only that result. Every reread that succeeds updates the shown file, even when the write
+then fails, and the track card shows the lower of the file's and the waiting best. The mutex
+wait is at most 1 s per write, and one result writes at most twice (the profile left, then its
+own). Steam Cloud resolves a conflict per file, so a cloud copy chosen over the
+local one at launch replaces the bests that only the local copy had. The file lock and handles are released on every path, out of memory included.
+
+The results hook wraps cRaceResults vtable 0xC1F83C slot 3 last, outside LapSelect's and
+the DLC records' wrappers, so it sees the setup's real mode, and reads the result as the
+DLC records do (completion gate 0x802B84, local car's record collection, DNF and
+disqualified checks, Deadline's time-left conversion). The cRaceEnd enter hook shared with
+Deadline (vtable 0xC208DC slot 2) sets +0x810 from the stored best after 0x807730 (called
+at 0x799F18) set it from the game's board. The `TEXT_NEW_PERSONAL_BEST` argument then
+becomes "NEW BEST: <n> LAPS" or the bonus in the Invoke hook, ahead of LapSelect's
+"NO RECORD" text. The Quick Play track card uses the DLC track list wrapper (vtable
+0xBB224C slot 1) and `PlaySelectedAnim` (0xBB22D8) to show the best for the current
+lap pick or bonus, or nothing, in place of the game's default-lap best. A lap change on
+the track select sets the track list carousel's refresh flag (+0xE4 of the list at
+cNewQuickPlay +0x140; the list sets it itself at 0x48548C, and 0x45F3B5 clears it and
+updates the visible items through 0x45E310), so the card is drawn again for the new laps. Deadline's timer
+shows it at the start through 0x560600 and 0x560570.

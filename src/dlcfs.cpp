@@ -696,7 +696,7 @@ static void __fastcall Hook_QpItemUpdate(void* self, void*, DWORD index, DWORD s
 {
     s_qpContext21 = -1;
     if (s_registered) UnlockDlcRecords((const BYTE*)self, index, selected, widget);
-    DlcRecordsUpdateTrack(s_origQpItemUpdate, self, index, selected, widget);
+    CustomBestsUpdateTrack(s_origQpItemUpdate, self, index, selected, widget);  // and the DLC boards' card
     s_qpContext21 = -1;
 }
 

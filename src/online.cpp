@@ -1983,7 +1983,9 @@ static bool __fastcall Hook_GfxInvoke(void* movie, void*, const char* path, GFxV
 {
     NoteTitle(path, args, count);
     GFxValue mine[8];
-    if (DlcTrackBestArgs(movie, path, args, count, mine) || LapMenuInvokeArgs(movie, path, args, count, mine)) args = mine;
+    if (CustomBestsTrackArgs(movie, path, args, count, mine) || DlcTrackBestArgs(movie, path, args, count, mine) ||
+        CustomBestsInvokeArgs(movie, path, args, count, mine) || LapMenuInvokeArgs(movie, path, args, count, mine))
+        args = mine;
     return s_origInvoke(movie, path, result, args, count);
 }
 

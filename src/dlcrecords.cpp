@@ -81,6 +81,16 @@ static const Board* FindBoardByTrack(const char* track, const char* sub, const c
     return NULL;
 }
 
+// custom_bests.cpp: this track and mode has a DLC board here (its best stays in the native table)
+bool DlcRecordsCovers(const char* track, const char* sub, const char* mode)
+{
+    __try {
+        return s_installed && FindBoardByTrack(track, sub, mode) != NULL;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return true;
+    }
+}
+
 static const Board* FindBoard(const BYTE* setup)
 {
     if (!s_installed || !setup || *(const int*)(setup + 0x9C) != 1 || setup[0x9B2]) return NULL;
