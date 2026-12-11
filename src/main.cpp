@@ -215,8 +215,8 @@ static void LoadConfig()
     g_cfg.draftTextureFix = IniBool("Graphics", "DraftTextureFix", false);
     g_cfg.glassFix = IniBool("Graphics", "GlassFix", true);
     g_cfg.textureLoadFix = IniBool("Graphics", "TextureLoadFix", true);
-    g_cfg.slowMotionFix = IniInt("Graphics", "SlowMotionFix", 1);
-    if (g_cfg.slowMotionFix < 0 || g_cfg.slowMotionFix > 2) g_cfg.slowMotionFix = 1;
+    g_cfg.slowMotionFix = IniInt("Graphics", "SlowMotionFix", 0);
+    if (g_cfg.slowMotionFix < 0 || g_cfg.slowMotionFix > 2) g_cfg.slowMotionFix = 0;
     g_cfg.opponentEngines = IniBool("Audio", "OpponentEngines", true);
     g_cfg.consoleReverb = IniBool("Audio", "ConsoleReverb", true);
     g_cfg.ducking = IniBool("Audio", "Ducking", true);
