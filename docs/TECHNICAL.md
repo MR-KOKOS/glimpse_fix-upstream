@@ -205,6 +205,15 @@ only grow with the flag set.
   Levels write their own value (57) into the pool tweakable before the pool is created; the
   tweakable's record is pointed at a variable of the fix, so the level's value lands there and the
   real one keeps the configured size.
+* The pool also has 512 item slots (fixed, `0x7A56B5`). At 512 MB they run out a few seconds into
+  every level load, at about 90–145 MB. That does no harm: an item added after that is still loaded
+  and counted against the limit, it is only left out of the eviction list, so it stays in memory
+  until the level ends and the pool is freed. Measured with the game's AI driving two laps of every
+  quick play track at 5120x1440: 169–215 MB in use at most, 60–95 MB of it outside the list, no
+  failed loads and no evictions; split screen shares one pool (516 MB) and stayed at 200 MB. After
+  the first lap almost nothing new is streamed in. Holding the pool below the slot count instead
+  brings the stock pool's reloading back (at 57 MB about 800 MB per Downtown race, about 4 times the
+  512 MB pool's).
 
 ### Pop-in
 
@@ -1039,6 +1048,11 @@ part of this repository.
 * `padfeed.py` (with `TestFeed=1`) — scripted virtual pad; `test_race.sh` builds, installs and
   drives into a quick race; `ishot.sh` saves a frame straight from the Direct3D back buffer
   (works in exclusive fullscreen).
+* Hands-free race drives: the game's own debug switch `game_setup/ai_control_player` (`0xD71944`)
+  lets the AI drive the player's car. `mem.py w D71944 01` during a race hands every local player's
+  car to the AI (both cars in split screen) until `00` is written; it drives to the finish and the
+  result counts as the player's. It is data only, so it works with SecuROM. The AI does not fire
+  Power Plays for the player's car: write `00`, press the button, write `01`.
 * `loopback/loopback.cpp` + `wavstat.py` — record the system mix (WASAPI loopback) and measure
   per-channel levels.
 * Opponent-engine listening isolation (local diagnostic recipe, not shipped): to audition `CPUEngine`
@@ -1071,7 +1085,9 @@ the Russian build's place from `src/build_ru.inc`.
 | `0x00BC0BF8` | `cAIPlayer` vtable slot 17 `0x51A550`, every frame: reads the track section `[[[ai+0x18]]+0x28]+0x54` (NULL after a restart until the next update) |
 | `0x00D17044` … `0x00D1705C` | AI catch-up skill limits (initial/final min and max, 8 bytes apart) |
 | `0x00D72534` | "SSAI/Debug Cheats/AI Full Power Bar" |
+| `0x00D71944`, `0x00D11B24` | "game_setup/ai_control_player" (bool), "game_setup/ai_to_human_control_timer" (float); read by `0x4BD0D0`, which sets the takeover byte of every local pad player; the player input manager update `0xAB8640` then switches the player's input from the pad stream to its AI stream (flag word `0x42` → `0x44`) |
 | `0x00D389E0`, `0x00D389E4` | Tweakable "Sectors/Streaming Memory Pool MB" (57), read on level load (`0x7C654F`); its record (vtable `0xBB2498`, +4 variable) |
+| `[[[[0x00D714D0]+0x28]+0x34]+0x54]+0xC` | Sector streaming pool: +4 limit, +0x250 bytes in use, +0x40 slots in use, +0x34 slot count (512, set at `0x7A56B5`), +0x24 eviction list, +0x70 lock, +0xD0 adds, +0x168 failed adds. Add `0xABEF90` (no free slot: loaded, not listed), eviction `0xABF030` |
 | `0x00D66B28` | `cInGameResources`: +0xE4 `cGameLogic` (+0x18 player count, +0x1C players); player +0xE8 `cPowerBar` (+0x2C output, +8 power 0–100), +0xAC `cVehicleState` (+0x40 vehicles, +4 + i×4); vehicle +0x584 chassis `hkpRigidBody` (+0x100 forward, +0x110 position, +0x1A0 velocity) |
 | `0x00D6FC54`, `0x00D6FBA0`, `0x00D7D978`, `0x00D6F8F0` | UI/All Gamemodes / Episodes / Events / Vehicles Unlocked |
 | `0x00D64E40` | `cSeasonManager`: +0 `cSeason` (+0x38 count 12, +0x3C episodes, each +0x80 unlock order `-1` when locked), +8 in season, +0xC current episode (0–11), +0x10 current event, +0x16 episode just completed, +0x20 season completed |
