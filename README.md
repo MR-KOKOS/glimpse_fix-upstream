@@ -7,9 +7,12 @@ that adds what the port never had, with a settings program instead of hand-editi
 > DVD version and packs that replace the exe are not supported ([why](#copy-protection)). Supported
 > language builds: [technical notes](docs/TECHNICAL.md#supported-executables).
 
-> **New in 2.3.0** ([release](https://github.com/frankyfife/glimpse_fix/releases/tag/v2.3.0)): your own Xbox 360
-> DLC on the PC (experimental, set up with one button, also on Proton / Steam Deck), sound as on the console,
-> a sharp HUD behind the car, sharper car decals, the lap choice, save backups and more.
+> **New in 2.3.2** ([release](https://github.com/frankyfife/glimpse_fix/releases/tag/v2.3.2)): other programs'
+> shortcuts keep working while the game runs, personal bests for changed laps and pickup-free Deadline, the crash
+> and takedown slow motion at its 30 fps speed as an option, and (experimental) the slipstream streaks and vehicle
+> effects that stay on the car. **2.3.0** ([release](https://github.com/frankyfife/glimpse_fix/releases/tag/v2.3.0))
+> brought your own Xbox 360 DLC on the PC, sound as on the console, the sharp HUD, sharper car decals and the lap
+> choice.
 
 ## Features
 
@@ -17,7 +20,9 @@ that adds what the port never had, with a settings program instead of hand-editi
 
 * **Controllers:** every XInput pad (Xbox, 8BitDo, Steam Input, DS4Windows, ...) with the console
   layout, full menu navigation, Xbox or PlayStation prompts, separate analog triggers and rumble.
-* **60 fps**, with the simulation stepped as at 30 fps, so physics and AI behave as intended.
+* **60 fps**, with the simulation stepped as at 30 fps, so physics and AI behave as intended. The
+  crash and takedown slow motion runs at double speed then, as in the game at 60 fps; its 30 fps speed
+  is an option.
 * **Sharp, complete worlds:** a larger streaming pool (no blurry or missing textures), no pop-in
   beside the track, longer draw and shadow distances, sharper shadows, the Xbox 360's opponent car
   detail.
@@ -47,7 +52,9 @@ that adds what the port never had, with a settings program instead of hand-editi
 | **Full power play bar** | LS + RS (keyboard: left Ctrl) fills it. |
 | **Everything unlocked** | All tracks, events, modes and cars, plus the PC's bonus content; your profile is not changed. |
 | **Achievements and decals** | All, or only those nobody can earn any more (ranked online, Pure). |
-| **Pick the laps** | 1 to 9 laps on Quick Play Race's track select, also in split screen (up to 16 in the settings program, but the HUD shows only one digit); with Online over Steam the host's pick applies to its LAN game (up to 8). A race with a changed count keeps no personal best. |
+| **Pick the laps** | 1 to 9 laps on Quick Play Race's track select, also in split screen (up to 16 in the settings program, but the HUD shows only one digit); with Online over Steam the host's pick applies to its LAN game (up to 8). A race with a changed count keeps no personal best in the profile; *Bests for changed rules* keeps its own. |
+| **Bests for changed rules** | Personal bests the game does not keep, on one screen and offline: Quick Play Race with picked laps, Quarry without a DLC board, and Deadline without pickups. Kept in a file of their own next to the profile, shown on the track card and the finish card. |
+| **Vehicle effects** *(experimental)* | The slipstream streaks, debris, sparks, drift light and slide smoke stay on the car, and the slipstream streak animation is rebuilt from what the PC files keep. Not yet tested in split screen. |
 | **Quicker finish card** | Continue shows as soon as the single-player finish card accepts it. |
 | **Save backups** | At every game start a copy of your saves, up to 5 kept, outside the save folder. |
 | **Split screen detail** *(experimental)* | Split screen with the single player draw distances, track lights and a longer sun shadow. The game lowers them there, which makes split screen look brighter and lets things pop in. |
@@ -132,7 +139,7 @@ redistributes the paid Xbox DLC without a license. Please reproduce problems wit
 * `UnlockDecals`: finish the race or leave it through the pause menu so the profile is saved.
 * Russian Steam build: the options new in 2.2.0 are checked against a dump, not yet played; no DLC.
   Most options new in 2.3.0 (sharp HUD, car decals, lap choice, split screen detail, Power Play
-  flanger) are for the German/English build only.
+  flanger) are for the German/English build only, and so are all options new in 2.3.2.
 * Audio: the game forces FMOD to DirectSound 5.1; the LFE channel and the pause menu are silent in the
   game's own mix. High Octane DLC supercars use individual stock engine fallbacks as opponents when
   a matching bank is unavailable ([details](docs/HIGH_OCTANE_AUDIO.md)). On the Russian Steam depot `Ducking`, `SoundPlacement`,
@@ -148,11 +155,13 @@ Bug reports: `Log=1` (settings program, *Debug*), then attach `SplitSecondPad.lo
 * [Back on Air](https://github.com/xenophobentx/back-on-air) by xenophobentx gave the ideas for the
   opponent engine fix, the opponent car detail and the longer shadow distance; worked out and written
   independently here, no code taken. It also found the game's desktop keyboard hook, which is left out
-  here too.
+  here too, and gave the idea for the vehicle effects. The crash and takedown slow motion at 60 fps
+  follows its mechanism and addresses (MIT license, see `THIRD_PARTY.txt`).
 * MR-KOKOS: the full ultrawide mode, the console sound (opponent engines per car, ducking, sound
   placement, bank fix), the lap choice, the quicker finish card, the sharp HUD, the texture load
   stutter fix, the Power Play flanger, the season fix with everything unlocked, the DLC personal bests,
-  and very thorough beta tests and reviews.
+  the vehicle effects and slipstream streaks, the slow motion at 60 fps, the keyboard hook fix, the bests
+  for changed rules, and very thorough beta tests and reviews.
 * JOHN30011887 and C3S4RM3W: reports and requests that led to the season fix, split screen detail
   and the lap choice in split screen and online; C3S4RM3W also tracked down and tested the DLC on
   Proton / Steam Deck.
