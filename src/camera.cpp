@@ -501,6 +501,12 @@ bool CameraBlocksPad()
     return s_photo || s_padHeld;
 }
 
+// the photo mode holds the world still (slowmo.cpp then also holds a playback, which goes by updates)
+bool PhotoHoldsWorld()
+{
+    return s_photo && s_photoFrozen;
+}
+
 // a race camera ran within the last half second (in a race, not paused)
 static bool InRace()
 {
@@ -747,6 +753,7 @@ static void SetPhoto(bool on, const char* why)
         if (s_photoFrozen) {
             s_slowOn = *kSlowMotionOn;
             s_slowSpeed = *kSlowMotionSpeed;
+            SlowMotionTweakables(&s_slowOn, &s_slowSpeed);  // not a half step's (slowmo.cpp)
             *kSlowMotionSpeed = 0.000001f;
             *kSlowMotionOn = 1;
         }

@@ -191,6 +191,46 @@ by the loop, so 60 fps work without changing its code:
   at 30 fps with two ticks per update (the AI player's vtable slot). Restarting a race clears each
   AI car's track section and the next update finds it again, so that update is never skipped:
   another AI method reads the section every frame.
+* Crash and takedown slow motion (`SlowMotionFix`, `src/slowmo.cpp`, `PatchMask` bit `0x10` with the frame rate;
+  ported from Back on Air, MIT licence). The game slows a shot down by giving an update one tick
+  instead of two: the in-game controller's update (0x4B4F90) takes one tick when, in a one-player
+  race that is not a network one, the crash and takedown cameras set the byte +0x2C of the camera
+  output (race +0x30) or +0x2A0 of the object at race +0xCC (the test at 0x4B4FE7), and a slow
+  takedown replay (rewind manager [0xD71264] +0x100 playing, +0x108 slow) plays one tick of its
+  records per update. At 60 fps an update holds one tick anyway, so both ran at double speed
+  (measured: a camera slow motion moved the game clock 1.01 s per second of wall time, against 0.50
+  at 30 fps). The race state's update, vtable slot 5 (`0xBA36B8`, cInGameRunState vtable `0xBA36A4`,
+  0x417940), is wrapped; it reads the same data before each update.
+  `1` (smooth): a slowed update runs with its tick scaled by 0.5 x 60 / frame rate (0.5 at 60 fps):
+  "Slow motion activated" (`0xD71208`) and "Slow Motion cheat speed" (`0xD113B8`) for that update,
+  which the race update's time scale (0x4AF810) applies to the tick and update times; the game clock
+  (controller +0x1A740, += ticks / 60 at 0x4B5083) is scaled after the update; the four timeline managers
+  (slot 1 of the vtables `0xBD3F70`, `0xBD4238`, `0xBD44EC`, `0xBD4714`, at `0xBD3F74`, `0xBD423C`,
+  `0xBD44F0`, `0xBD4718`), which move one frame per tick whatever the scale, get floor(acc += ticks x
+  scale) ticks and no call at 0. A slow replay plays each one-tick record over n = 2 updates (rewind
+  manager +0x11C ring of {start tick, ticks}, +0x12C current, +0x130 consumed): the record is given n
+  ticks; the updates before its last have consumed reset to 0, so the cursor (0x7BDCE0) stays on the
+  record's start tick, the "complete" query (0x7BDD90) answers 0, the Power Plays' player (race +0x208,
+  events matched by tick) is not called and the moving objects' player (race +0x1AC) is put back one
+  entry; the last update has consumed n - 1 and the start shifted back n - 1, so the cursor is the record's
+  own tick and the query answers n (the effects get n x the scaled tick = 1/60 s; the timelines get n ticks,
+  scaled back to one); after it the record is the game's own again (start, one tick, consumed 1). Anything unexpected puts
+  the record back as the game's own (logged once per slow motion). The camera timelines (race +0x164) are
+  not scaled. `2`: a slowed update is skipped (the frame is drawn again) when the one before it ran, so a
+  slow motion advances one tick per 1/30 s, as at 30 fps, and the AI runs every update meanwhile; a key
+  press can be missed meanwhile (Esc did not open the pause menu during a slow motion in two lab tries;
+  HYPOTHESIS: the input is read every frame and its press edge fell on a skipped update); `1` falls
+  back to it when any checked code differs. Nothing is scaled while photo mode (or anyone else) holds the
+  slow motion tweakables, in split screen, online, or when the race update differs. Photo mode holds the
+  world with the time scale, which a playback ignores (its records go by updates): while it is on at
+  60 fps, a playback stays on its tick (consumed one lower before each update, Power Plays and moving
+  objects as above) and the game clock, which adds whole ticks whatever the scale, goes at the photo mode's
+  speed; at 30 fps or with `SlowMotionFix=0` the fix is not installed and both still run on under photo mode.
+  Nothing acts while the game is paused (pause manager [0xD66AD0] +8 is 2 or 3: the race update does not run). Not held: a takedown
+  replay's own camera keeps moving under photo mode (screen grabs 0.7 s apart in photo mode); running the
+  update with "Change Phys dt" (0x4B2E54, the dt the camera timelines at race +0x164 get) at the photo
+  mode's speed did not stop it. The Xbox 360 build has the same one-tick decision (0x882205B8) and a 1/60 s clock step, so the
+  target is 30 fps PC speed (x0.50).
 * Above 60 fps would need render interpolation, since the ticks are fixed at 1/60 s.
 
 ### Blurry / missing textures and props

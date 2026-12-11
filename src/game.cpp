@@ -1686,7 +1686,10 @@ void ApplyGamePatches()
     if ((g_cfg.skipIntro > 0 || g_cfg.cutsceneSkip) && (mask & PATCH_INTRO)) HookIntroSkip();
     if (mask & PATCH_PROMPTBAR) CheckPromptBar();
     if (g_cfg.glyphs != GLYPHS_KEYBOARD && (mask & PATCH_TITLETEXT)) CheckTitleText();
-    if (mask & PATCH_FRAMERATE) PatchFrameRate();
+    if (mask & PATCH_FRAMERATE) {
+        PatchFrameRate();
+        InstallSlowMotionFix();  // part of the 60 fps; its own SlowMotionFix key
+    }
     if (mask & PATCH_STREAMPOOL) RaiseStreamPool();
     if (mask & PATCH_MOTIONBLUR) PatchMotionBlur();
     if (mask & PATCH_VIGNETTE) PatchVignette();
