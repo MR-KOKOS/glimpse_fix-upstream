@@ -187,6 +187,10 @@ by the loop, so 60 fps work without changing its code:
 * After every presented frame (Direct3D `Present`) the fix waits for the next 1/60 s on a high
   resolution timer, sets "max ticks" to the number of 1/60 s steps that have passed (1, more after
   a slow frame) and tops the accumulator up so the loop finds that many ticks and never sleeps.
+  The timer keeps fractional performance counter counts between frames. If a frame finishes late,
+  the next wait can end up to 1 ms earlier to keep small delays from adding up to an extra tick.
+  A stall longer than 250 ms adds only one tick. Each frame gets at most four ticks and carries
+  at most one tick forward.
 * Each AI car is updated every other frame and drives on its last inputs in between, exactly as
   at 30 fps with two ticks per update (the AI player's vtable slot). Restarting a race clears each
   AI car's track section and the next update finds it again, so that update is never skipped:

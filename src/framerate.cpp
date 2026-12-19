@@ -54,19 +54,23 @@ void FramePace()
 {
     if (!s_active) return;
     static LARGE_INTEGER freq;
-    static LONGLONG last, sim;  // time of the last pass, simulated time not yet handed out (counter units)
+    static LONGLONG last, sim;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
-    const LONGLONG step = freq.QuadPart / 60;
+    // Count elapsed time in QPC counts times 60, so one tick costs exactly 'step'.
+    // Round up only for the wait. Recover at most 1 ms of lost time per frame.
+    const LONGLONG step = freq.QuadPart;
+    const LONGLONG due = (step - sim + 59) / 60;
+    const LONGLONG minimum = (step + 59) / 60 - step / 1000;
+    const LONGLONG deadline = last + (due > minimum ? due : minimum);
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
-    if (last && now.QuadPart < last + step) {
-        WaitUntil(last + step, freq.QuadPart);
+    if (last && now.QuadPart < deadline) {
+        WaitUntil(deadline, step);
         QueryPerformanceCounter(&now);
     }
-    LONGLONG elapsed = last ? now.QuadPart - last : step;
+    const LONGLONG elapsed = now.QuadPart - last;
+    sim += !last || elapsed > step / 4 ? step : elapsed * 60;  // first frame or loading stall: add one tick
     last = now.QuadPart;
-    if (elapsed > freq.QuadPart / 4) elapsed = step;  // loading or a stall: don't catch up
-    sim += elapsed;
     int ticks = (int)(sim / step);
     if (ticks < 1) ticks = 1;
     if (ticks > 4) ticks = 4;
