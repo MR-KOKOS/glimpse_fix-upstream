@@ -401,6 +401,19 @@ shadows` (0xD716EC), which every pass that draws into the shadow maps checks.
   fix except Present and Reset (the anisotropic filtering among them). Every hooked slot is now checked
   after each Reset and every input frame; where the runtime's function is back, the fix's hook goes in
   front of it again and calls on to it. A slot another module took over is left to it.
+* **The device always goes through the fix:** `Direct3DCreate9` stays hooked for every call (its
+  hot-patch prologue runs from a trampoline), and every call of the game's gets the fix's own
+  `IDirect3D9`, which passes each call on to the object d3d9.dll made and `CreateDevice` through the fix.
+  The game's calls are those with `SplitSecond.exe` among their first three return addresses: the Steam
+  overlay hooks `Direct3DCreate9` too, on some starts in front of the fix, and the game's calls then come
+  through the overlay's hook. Other modules' calls get d3d9's object unchanged; every call is logged with
+  its callers. The game makes three: two to look at the adapter, released again, and the one it makes its
+  device on. Up to 2.3.2 the fix took only the first call and wrote its `CreateDevice` into slot 16 of
+  that object's vtable, which all of d3d9's objects share; on some starts (seen on the first start after a
+  Steam overlay update) the Windows compatibility shim that Windows applies to this game (`apphelp.dll`)
+  wrote the slot again after the fix, and the game made its device past the fix: 30 fps, no HDR, no SMAA,
+  no `CreateDevice` line in the log (#35). The shim's and the overlay's hooks still run, as the real
+  object's `CreateDevice`.
 * **Car decals:** the vehicle compositor (`0x420630`) renders each car's paint, number and decals into a
   1024x2048 A8R8G8B8 target; the car select shows that target. For a race it is copied into a mipmapped
   1024x2048 target (`0x4207D3`) with point-filtered `StretchRect`s from the full picture to every level

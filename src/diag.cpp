@@ -3,6 +3,7 @@
 #include "common.h"
 #include <d3d9.h>
 #include <intrin.h>
+#include <new>
 #include <stdio.h>
 #include <string.h>
 
@@ -24,9 +25,9 @@ bool DecalsStretchRect(StretchRect_t orig, IDirect3DDevice9* dev, IDirect3DSurfa
                        const RECT* dr, D3DTEXTUREFILTERTYPE filter, HRESULT* hr);
 
 static Direct3DCreate9_t s_origCreate9;
-static CreateDevice_t s_origCreateDevice;
 static Present_t s_origPresent;
 static BYTE s_create9Prologue[5];
+static Direct3DCreate9_t s_create9Tramp;  // the original's first 5 bytes, then on into it: the hook stays in place
 
 // ---------------------------------------------------------------- single-mip DDS load fix (TextureLoadFix=1)
 
@@ -2812,7 +2813,9 @@ static HRESULT STDMETHODCALLTYPE Diag_CreateDevice(IDirect3D9* d3d, UINT adapter
         pp ? pp->PresentationInterval : 0);
     HdrPresentParams(d3d, adapter, focus, pp);
     ApplyQualityCap();  // the renderer is set up at the capped level
-    HRESULT hr = s_origCreateDevice(d3d, adapter, type, focus, flags, pp, out);
+    // the object's own CreateDevice as it is now (with whatever the compatibility shim or an overlay put there)
+    CreateDevice_t create = (CreateDevice_t)(*(void***)d3d)[16];
+    HRESULT hr = create(d3d, adapter, type, focus, flags, pp, out);
     Log("CreateDevice -> %08lx", hr);
     if (SUCCEEDED(hr) && out && *out) {
         Log("available texture memory %u MB", (*out)->GetAvailableTextureMem() >> 20);
@@ -2912,25 +2915,161 @@ static HRESULT STDMETHODCALLTYPE Diag_CreateDevice(IDirect3D9* d3d, UINT adapter
     return hr;
 }
 
+// The IDirect3D9 the game gets from Direct3DCreate9 (#35): every method goes to the object d3d9.dll made, and
+// CreateDevice through Diag_CreateDevice. The fix used to write its CreateDevice into slot 16 of that object's
+// vtable, which d3d9.dll shares with every module in the process. The Windows compatibility shim (apphelp.dll,
+// which Windows applies to this game) hooks the same vtable and can write the slot again after the fix; the game
+// then made its device past the fix (30 fps, no HDR, no SMAA). Nobody else knows this object, so its CreateDevice
+// stays the fix's; the shim's and an overlay's hooks still run, as the real object's CreateDevice. Only this object
+// is the fix's: the device's GetDirect3D and the HDR code keep the real one, which the device holds on to.
+class D3D9Wrap : public IDirect3D9 {
+public:
+    explicit D3D9Wrap(IDirect3D9* real) : m_real(real), m_refs(1) {}
+    STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override
+    {
+        if (!ppv) return E_POINTER;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3D9)) {
+            *ppv = this;
+            AddRef();
+            return S_OK;
+        }
+        return m_real->QueryInterface(riid, ppv);  // IDirect3D9Ex and the like: the real object
+    }
+    STDMETHOD_(ULONG, AddRef)() override { return (ULONG)InterlockedIncrement(&m_refs); }
+    STDMETHOD_(ULONG, Release)() override
+    {
+        ULONG n = (ULONG)InterlockedDecrement(&m_refs);
+        if (!n) {
+            m_real->Release();
+            delete this;
+        }
+        return n;
+    }
+    STDMETHOD(RegisterSoftwareDevice)(void* init) override { return m_real->RegisterSoftwareDevice(init); }
+    STDMETHOD_(UINT, GetAdapterCount)() override { return m_real->GetAdapterCount(); }
+    STDMETHOD(GetAdapterIdentifier)(UINT a, DWORD flags, D3DADAPTER_IDENTIFIER9* id) override
+    {
+        return m_real->GetAdapterIdentifier(a, flags, id);
+    }
+    STDMETHOD_(UINT, GetAdapterModeCount)(UINT a, D3DFORMAT f) override { return m_real->GetAdapterModeCount(a, f); }
+    STDMETHOD(EnumAdapterModes)(UINT a, D3DFORMAT f, UINT mode, D3DDISPLAYMODE* dm) override
+    {
+        return m_real->EnumAdapterModes(a, f, mode, dm);
+    }
+    STDMETHOD(GetAdapterDisplayMode)(UINT a, D3DDISPLAYMODE* dm) override { return m_real->GetAdapterDisplayMode(a, dm); }
+    STDMETHOD(CheckDeviceType)(UINT a, D3DDEVTYPE type, D3DFORMAT display, D3DFORMAT back, BOOL windowed) override
+    {
+        return m_real->CheckDeviceType(a, type, display, back, windowed);
+    }
+    STDMETHOD(CheckDeviceFormat)(UINT a, D3DDEVTYPE type, D3DFORMAT display, DWORD usage, D3DRESOURCETYPE rtype,
+                                 D3DFORMAT f) override
+    {
+        return m_real->CheckDeviceFormat(a, type, display, usage, rtype, f);
+    }
+    STDMETHOD(CheckDeviceMultiSampleType)(UINT a, D3DDEVTYPE type, D3DFORMAT f, BOOL windowed, D3DMULTISAMPLE_TYPE ms,
+                                          DWORD* quality) override
+    {
+        return m_real->CheckDeviceMultiSampleType(a, type, f, windowed, ms, quality);
+    }
+    STDMETHOD(CheckDepthStencilMatch)(UINT a, D3DDEVTYPE type, D3DFORMAT display, D3DFORMAT target,
+                                      D3DFORMAT depth) override
+    {
+        return m_real->CheckDepthStencilMatch(a, type, display, target, depth);
+    }
+    STDMETHOD(CheckDeviceFormatConversion)(UINT a, D3DDEVTYPE type, D3DFORMAT src, D3DFORMAT dst) override
+    {
+        return m_real->CheckDeviceFormatConversion(a, type, src, dst);
+    }
+    STDMETHOD(GetDeviceCaps)(UINT a, D3DDEVTYPE type, D3DCAPS9* caps) override { return m_real->GetDeviceCaps(a, type, caps); }
+    STDMETHOD_(HMONITOR, GetAdapterMonitor)(UINT a) override { return m_real->GetAdapterMonitor(a); }
+    STDMETHOD(CreateDevice)(UINT a, D3DDEVTYPE type, HWND focus, DWORD flags, D3DPRESENT_PARAMETERS* pp,
+                            IDirect3DDevice9** out) override
+    {
+        return Diag_CreateDevice(m_real, a, type, focus, flags, pp, out);
+    }
+
+private:
+    IDirect3D9* m_real;
+    volatile LONG m_refs;
+};
+
+// the module an address lies in, as "name+offset", and whether it is SplitSecond.exe
+static bool CallerName(const void* at, char* out, size_t n)
+{
+    HMODULE m = NULL;
+    char path[MAX_PATH] = "";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)at, &m) && m && GetModuleFileNameA(m, path, MAX_PATH)) {
+        const char* slash = strrchr(path, '\\');
+        _snprintf_s(out, n, _TRUNCATE, "%s+0x%lX", slash ? slash + 1 : path, (unsigned long)((const BYTE*)at - (const BYTE*)m));
+    } else {
+        _snprintf_s(out, n, _TRUNCATE, "%p (no module)", at);
+    }
+    return m && m == GetModuleHandleA(NULL);
+}
+
+// the game's import slot of dll!name, found by the name (FindImport goes by the value, which a shim may change)
+static void** GameImportByName(const char* dll, const char* name)
+{
+    BYTE* base = (BYTE*)GetModuleHandleA(NULL);
+    IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress || !dir.Size) return NULL;
+    for (IMAGE_IMPORT_DESCRIPTOR* d = (IMAGE_IMPORT_DESCRIPTOR*)(base + dir.VirtualAddress); d->Name; d++) {
+        if (!d->FirstThunk || !d->OriginalFirstThunk || lstrcmpiA((const char*)(base + d->Name), dll) != 0) continue;
+        IMAGE_THUNK_DATA* names = (IMAGE_THUNK_DATA*)(base + d->OriginalFirstThunk);
+        for (int i = 0; names[i].u1.AddressOfData; i++) {
+            if (IMAGE_SNAP_BY_ORDINAL(names[i].u1.Ordinal)) continue;
+            IMAGE_IMPORT_BY_NAME* by = (IMAGE_IMPORT_BY_NAME*)(base + names[i].u1.AddressOfData);
+            if (!strcmp((const char*)by->Name, name)) return (void**)(base + d->FirstThunk) + i;
+        }
+    }
+    return NULL;
+}
+
+// Direct3DCreate9, every call (#35). Every call of the game's gets the fix's IDirect3D9: the game makes three, two to
+// look at the adapter, released again, and the one it makes its device on; the fix used to take only the first call
+// and missed the device on some starts (30 fps, no HDR, no SMAA). Other modules' calls get d3d9's object unchanged.
+// The Steam overlay hooks Direct3DCreate9 too, on some starts in front of the fix, so the game's calls can come
+// through the overlay's hook: the game's are those with SplitSecond.exe among their first three return addresses.
+// Frame pointers here, so that the walk starts at this function's caller.
+#pragma optimize("y", off)
 static IDirect3D9* WINAPI Diag_Direct3DCreate9(UINT sdk)
 {
-    // restore the prologue and call through; one create is all we want to see
-    DWORD old;
-    VirtualProtect((void*)s_origCreate9, 5, PAGE_EXECUTE_READWRITE, &old);
-    memcpy((void*)s_origCreate9, s_create9Prologue, 5);
-    VirtualProtect((void*)s_origCreate9, 5, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), (void*)s_origCreate9, 5);
+    void* frames[3] = {};
+    USHORT depth = RtlCaptureStackBackTrace(1, 3, frames, NULL);  // [0] = the caller of Direct3DCreate9
+    if (!depth) {
+        frames[0] = _ReturnAddress();
+        depth = 1;
+    }
+    char caller[300] = "", one[96];
+    bool game = false;
+    for (USHORT i = 0; i < depth; i++) {
+        game |= CallerName(frames[i], one, sizeof(one));
+        if (i) strcat_s(caller, " < ");
+        strcat_s(caller, one);
+    }
+    if (!s_create9Tramp) {  // the prologue could not be moved: take it back out, the first call is all we see
+        DWORD old;
+        VirtualProtect((void*)s_origCreate9, 5, PAGE_EXECUTE_READWRITE, &old);
+        memcpy((void*)s_origCreate9, s_create9Prologue, 5);
+        VirtualProtect((void*)s_origCreate9, 5, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), (void*)s_origCreate9, 5);
+        game = true;
+    }
+    static volatile LONG s_gameCalls;
+    bool first = game && InterlockedIncrement(&s_gameCalls) == 1;
 
     // DumpTextures=1: the textures are written before the game makes its device, then the game ends
-    if (g_cfg.dumpTextures) RunTextureDump();
-    IDirect3D9* d3d = s_origCreate9(sdk);
-    Log("Direct3DCreate9(%u) -> %p, %u adapters", sdk, d3d, d3d ? d3d->GetAdapterCount() : 0);
-    if (d3d) {
-        void** vt = *(void***)d3d;
-        s_origCreateDevice = (CreateDevice_t)vt[16];
-        VirtualProtect(&vt[16], sizeof(void*), PAGE_EXECUTE_READWRITE, &old);
-        vt[16] = (void*)Diag_CreateDevice;
-        VirtualProtect(&vt[16], sizeof(void*), old, &old);
+    if (first && g_cfg.dumpTextures) RunTextureDump();
+    IDirect3D9* d3d = (s_create9Tramp ? s_create9Tramp : s_origCreate9)(sdk);
+    Log("Direct3DCreate9(%u) from %s -> %p, %u adapters", sdk, caller, d3d, d3d ? d3d->GetAdapterCount() : 0);
+    if (!d3d) return d3d;
+    if (!game) {
+        Log("Direct3DCreate9: not the game's call, its IDirect3D9 is left as it is");
+        return d3d;
+    }
+    if (first) {
         for (UINT a = 0; a < d3d->GetAdapterCount(); a++) {
             D3DADAPTER_IDENTIFIER9 id;
             D3DDISPLAYMODE dm;
@@ -2941,8 +3080,14 @@ static IDirect3D9* WINAPI Diag_Direct3DCreate9(UINT sdk)
                     HIWORD(id.DriverVersion.LowPart), LOWORD(id.DriverVersion.LowPart));
         }
     }
+    if (D3D9Wrap* wrap = new (std::nothrow) D3D9Wrap(d3d)) {
+        Log("Direct3DCreate9: the game gets the fix's IDirect3D9 %p (CreateDevice through the fix)", (void*)wrap);
+        return wrap;
+    }
+    Log("Direct3DCreate9: out of memory for the fix's IDirect3D9, the device is not hooked");
     return d3d;
 }
+#pragma optimize("", on)
 
 void InstallD3DHooks()
 {
@@ -2952,6 +3097,20 @@ void InstallD3DHooks()
     if (!s_origCreate9) return;
     InitializeCriticalSection(&s_hookLock);
     memcpy(s_create9Prologue, (void*)s_origCreate9, 5);
+    // the usual hot-patch prologue (mov edi,edi; push ebp; mov ebp,esp) is three whole instructions without
+    // addresses in them: they run unchanged from a trampoline, which then jumps on behind them
+    static const BYTE kPrologue[5] = { 0x8B, 0xFF, 0x55, 0x8B, 0xEC };
+    if (!memcmp(s_create9Prologue, kPrologue, 5)) {
+        if (BYTE* tramp = (BYTE*)VirtualAlloc(NULL, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)) {
+            memcpy(tramp, s_create9Prologue, 5);
+            tramp[5] = 0xE9;
+            *(DWORD*)(tramp + 6) = ((DWORD)s_origCreate9 + 5) - ((DWORD)tramp + 10);
+            DWORD old;
+            VirtualProtect(tramp, 16, PAGE_EXECUTE_READ, &old);
+            FlushInstructionCache(GetCurrentProcess(), tramp, 16);
+            s_create9Tramp = (Direct3DCreate9_t)tramp;
+        }
+    }
     BYTE jmp[5] = { 0xE9 };
     *(DWORD*)(jmp + 1) = (DWORD)Diag_Direct3DCreate9 - ((DWORD)s_origCreate9 + 5);
     DWORD old;
@@ -2959,4 +3118,11 @@ void InstallD3DHooks()
     memcpy((void*)s_origCreate9, jmp, 5);
     VirtualProtect((void*)s_origCreate9, 5, old, &old);
     FlushInstructionCache(GetCurrentProcess(), (void*)s_origCreate9, 5);
+
+    // where the game's own import goes: the hooked function, or something in front of it (for the log)
+    char hooked[96], import[96] = "not found";
+    CallerName((void*)s_origCreate9, hooked, sizeof(hooked));
+    if (void** slot = GameImportByName("d3d9.dll", "Direct3DCreate9")) CallerName(*slot, import, sizeof(import));
+    Log("Direct3DCreate9 hooked at %s (%s), the game's import goes to %s", hooked,
+        s_create9Tramp ? "every call" : "first call only", import);
 }
