@@ -406,29 +406,31 @@ static BYTE* const kUnlockAnchovy = (BYTE*)G(0x00D71954);
 static int* const kUnlockAnchovyId = (int*)G(0x00D11B6C);
 static const int kOnlineFirst = 41, kOnlineLast = 46;
 
-static void BackupSaves()
+// Copies every profile file that has no copy yet, so the copies stay the ones from before the first unlock.
+// false = a profile file has none, or there is no profile file.
+static bool BackupSaves()
 {
     char dir[MAX_PATH], from[MAX_PATH], to[MAX_PATH];
-    if (FAILED(SHGetFolderPathA(NULL, CSIDL_PERSONAL, NULL, 0, dir))) return;
+    if (FAILED(SHGetFolderPathA(NULL, CSIDL_PERSONAL, NULL, 0, dir))) return false;
     strcat_s(dir, "\\Disney Interactive Studios\\Split Second\\");
     sprintf_s(to, "%sglimpse_backup", dir);
-    if (!CreateDirectoryA(to, NULL)) {
-        Log("decals: profile backup %s exists, kept", to);  // the one from before the first unlock
-        return;
-    }
+    CreateDirectoryA(to, NULL);  // when it is missing after this, the copies below fail
     sprintf_s(from, "%s*.sav", dir);
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(from, &fd);
-    int copied = 0;
+    int copied = 0, kept = 0, failed = 0;
     if (h != INVALID_HANDLE_VALUE) {
         do {
             sprintf_s(from, "%s%s", dir, fd.cFileName);
             sprintf_s(to, "%sglimpse_backup\\%s", dir, fd.cFileName);
             if (CopyFileA(from, to, TRUE)) copied++;
+            else if (GetLastError() == ERROR_FILE_EXISTS) kept++;
+            else failed++;
         } while (FindNextFileA(h, &fd));
         FindClose(h);
     }
-    Log("decals: %d profile files backed up to %sglimpse_backup", copied, dir);
+    Log("decals: %d profile files backed up to %sglimpse_backup, %d there already, %d failed", copied, dir, kept, failed);
+    return copied + kept > 0 && !failed;
 }
 
 static void UnlockDecals()
@@ -471,8 +473,12 @@ static void UnlockDecals()
         return;
     }
     if (!backedUp) {
+        if (!BackupSaves()) {
+            Log("decals: nothing unlocked, the profile files could not be backed up");
+            done = true;  // tried again at the next start
+            return;
+        }
         backedUp = true;
-        BackupSaves();
     }
     if (next != asked) Log("decals: unlocking achievement %d", next);
     asked = next;
