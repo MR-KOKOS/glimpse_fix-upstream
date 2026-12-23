@@ -1261,6 +1261,20 @@ static void ApplyCarDetail()
 // 0x894B60 copies them): shadows reach 300 m and fade out over the last 100 m. Both are scaled here;
 // split screen and the Low and Medium levels keep their per-level settings. Plain tunables in .data
 // (registered at 0xB8904C / 0xB890B0), re-scaled when anything loads new values into them.
+// With the light rig's vehicle lights on (rig+0x160: Powerplant at night) 0x894B60 replaces the range by a fixed
+// 180 m (0xBA39B8) but still takes the fade out from the settings. Scaled to 200 m it began behind the camera
+// ((range - distance) / fade out, 0x88AF7B), so the fade out stays the game's on these tracks. Steam build only.
+static bool FixedShadowRange()
+{
+    if (CurrentBuild() != BUILD_STEAM) return false;
+    __try {
+        const BYTE* const* holder = *(const BYTE* const* const*)0x00D6F860;  // as 0x88A3E0 reads it for 0x894B60
+        return holder && *holder && (*holder)[0x160];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 static void ScaleShadowDistance()
 {
     if (g_cfg.shadowDistance == 1.0f) return;
@@ -1268,11 +1282,14 @@ static void ScaleShadowDistance()
         (float*)G(0x00D47874),  // Lighting/CSM_Max/Settings/c; range
         (float*)G(0x00D47864),  // Lighting/CSM_Max/Settings/a; fadeout range
     };
-    static float s_written[2];
+    const float scale[2] = { g_cfg.shadowDistance, FixedShadowRange() ? 1.0f : g_cfg.shadowDistance };
+    static float s_game[2], s_written[2];
     for (int i = 0; i < 2; i++) {
         float v = *kVars[i];
-        if (v == s_written[i] || !(v > 0 && v < 100000.0f)) continue;
-        s_written[i] = v * g_cfg.shadowDistance;
+        if (!(v > 0 && v < 100000.0f)) continue;
+        if (v != s_written[i]) s_game[i] = v;  // the game's own value
+        s_written[i] = s_game[i] * scale[i];
+        if (v == s_written[i]) continue;
         *kVars[i] = s_written[i];
         if (g_cfg.log) Log("shadow %s %.0f -> %.0f m", i ? "fadeout range" : "range", v, s_written[i]);
     }

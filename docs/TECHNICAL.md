@@ -289,6 +289,11 @@ shadow cascades from the global `Lighting/CSM_Max` settings (chosen at 0x88A3E0,
 0x894B60): three cascades up to 300 m, faded out over the last 100 m. `ShadowDistance` multiplies
 both. The three cascades then cover a longer distance, so close shadows get a little softer. Split
 screen and the Low and Medium levels keep their per-level settings.
+With a light rig's vehicle lights on (rig +0x160, set by Powerplant's two night rigs) 0x894B60 uses two
+cascades and a fixed 180 m (0xBA39B8) instead of the range setting, but still takes the fade out from it.
+The strength is (range - distance) / fade out (0x88AF7B), so a fade out scaled to 200 m would weaken the
+shadow right from the camera. The fix keeps the game's 100 m there (Steam build; the rig pointer 0xD6F860
+is not mapped for the Russian one).
 
 **Per-frame extras without virtual pads.** The per-frame extras (`OnInputFrame`) normally run from
 the poll of virtual pad 0. When the game's DirectInput interface is not wrapped (`VirtualPads=0`, or
